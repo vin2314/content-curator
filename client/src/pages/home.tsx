@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
+import { Link } from "wouter";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -96,13 +97,15 @@ function HeroSection() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.55 }}
         >
-          <Button size="lg" data-testid="button-explore">
-            <Play className="w-4 h-4 mr-2" />
-            Explore the Universe
-          </Button>
-          <Button size="lg" variant="outline" className="backdrop-blur-sm bg-background/10" data-testid="button-trailer">
+          <Link href="/play">
+            <Button size="lg" data-testid="button-play-game">
+              <Play className="w-4 h-4 mr-2" />
+              Play Now
+            </Button>
+          </Link>
+          <Button size="lg" variant="outline" className="backdrop-blur-sm bg-background/10" data-testid="button-explore">
             <Eye className="w-4 h-4 mr-2" />
-            Watch Trailer
+            Explore the Universe
           </Button>
         </motion.div>
       </div>

@@ -2,9 +2,9 @@
 
 ## Overview
 
-This is a promotional/informational website for "StarLegion: Epoch of Schism," a sci-fi real-time strategy (RTS) game concept. The site showcases the game's universe, factions, units, campaign story, and multiplayer features. It's built as a full-stack TypeScript application with a React frontend and Express backend, though the current functionality is primarily a static marketing/landing page with rich UI components.
+This is a promotional website AND playable browser-based RTS game for "StarLegion: Epoch of Schism," a sci-fi real-time strategy game concept. The site showcases the game's universe, factions, units, campaign story, and multiplayer features through a landing page, and includes a fully playable 2D RTS game built with HTML5 Canvas.
 
-The game concept features three factions (Sun Federation, Chaos Corporation, Cult of Architects), a 3-act story campaign, and multiplayer modes — inspired by Ancient Wars: Sparta but set in a sci-fi universe.
+The game features three factions (Solar Federation, Chaos Corporation, Cult of Architects), base building, resource gathering, unit production, combat, and an AI opponent — inspired by Ancient Wars: Sparta but set in a sci-fi universe.
 
 ## User Preferences
 
@@ -47,7 +47,8 @@ Preferred communication style: Simple, everyday language.
 client/           → React frontend
   src/
     components/ui/  → shadcn/ui component library
-    pages/          → Page components (home, not-found)
+    pages/          → Page components (home, game, not-found)
+    game/           → RTS game engine (types, factions, engine, renderer)
     hooks/          → Custom React hooks
     lib/            → Utilities (query client, cn helper)
 server/           → Express backend
