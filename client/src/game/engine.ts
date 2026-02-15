@@ -163,6 +163,91 @@ function moveToward(unit: Unit, tx: number, ty: number, dt: number): boolean {
   return false;
 }
 
+function resolveCollisions(state: GameState) {
+  const units = state.entities.filter((e) => e.type === "unit" && e.hp > 0) as Unit[];
+  const buildings = state.entities.filter((e) => e.type === "building" && e.hp > 0) as Building[];
+  const resources = state.entities.filter((e) => e.type === "resource") as ResourceNode[];
+
+  const pushStrength = 0.4;
+
+  for (let i = 0; i < units.length; i++) {
+    const a = units[i];
+
+    for (let j = i + 1; j < units.length; j++) {
+      const b = units[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const minDist = a.size + b.size;
+      if (d < minDist && d > 0.01) {
+        const overlap = (minDist - d) * pushStrength;
+        const nx = dx / d;
+        const ny = dy / d;
+        const aMoving = a.state === "moving" || a.state === "idle";
+        const bMoving = b.state === "moving" || b.state === "idle";
+        if (aMoving && bMoving) {
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+          b.x += nx * overlap;
+          b.y += ny * overlap;
+        } else if (aMoving) {
+          a.x -= nx * overlap * 2;
+          a.y -= ny * overlap * 2;
+        } else if (bMoving) {
+          b.x += nx * overlap * 2;
+          b.y += ny * overlap * 2;
+        } else {
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+          b.x += nx * overlap;
+          b.y += ny * overlap;
+        }
+      } else if (d <= 0.01) {
+        a.x -= 1;
+        b.x += 1;
+      }
+    }
+
+    for (const bldg of buildings) {
+      if (a.state === "returning" || a.state === "gathering") {
+        const target = a.state === "returning"
+          ? state.entities.find((e) => e.id === a.gatherTarget || (e.type === "building" && (e as Building).buildingType === "base" && (e as Building).owner === a.owner))
+          : state.entities.find((e) => e.id === a.gatherTarget);
+        if (target && target.id === bldg.id) continue;
+      }
+      const dx = a.x - bldg.x;
+      const dy = a.y - bldg.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const minDist = a.size + bldg.size;
+      if (d < minDist && d > 0.01) {
+        const overlap = minDist - d;
+        const nx = dx / d;
+        const ny = dy / d;
+        a.x += nx * overlap * pushStrength;
+        a.y += ny * overlap * pushStrength;
+      }
+    }
+
+    for (const res of resources) {
+      if (a.state === "gathering" && a.gatherTarget === res.id) continue;
+      const dx = a.x - res.x;
+      const dy = a.y - res.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const minDist = a.size + res.size;
+      if (d < minDist && d > 0.01) {
+        const overlap = minDist - d;
+        const nx = dx / d;
+        const ny = dy / d;
+        a.x += nx * overlap * pushStrength;
+        a.y += ny * overlap * pushStrength;
+      }
+    }
+
+    a.x = Math.max(a.size, Math.min(state.mapWidth - a.size, a.x));
+    a.y = Math.max(a.size, Math.min(state.mapHeight - a.size, a.y));
+  }
+}
+
 function findNearestResource(state: GameState, unit: Unit): ResourceNode | null {
   let best: ResourceNode | null = null;
   let bestDist = Infinity;
@@ -460,6 +545,8 @@ export function update(state: GameState, dt: number) {
     if (e.type === "unit") updateUnit(state, e as Unit, dt);
     else if (e.type === "building") updateBuilding(state, e as Building, dt);
   }
+
+  resolveCollisions(state);
 
   updateAI(state, dt);
 

@@ -23,6 +23,10 @@ export class Renderer3D {
   private buildPreview: THREE.Mesh | null = null;
   private selectionBoxMesh: THREE.Mesh | null = null;
   private starField: THREE.Points | null = null;
+  private dustParticles: THREE.Points | null = null;
+  private nebulaClouds: THREE.Group = new THREE.Group();
+  private groundGlowRings: THREE.Mesh[] = [];
+  private ambientLightPulse: THREE.PointLight[] = [];
   private minimapCanvas: HTMLCanvasElement;
   private minimapCtx: CanvasRenderingContext2D;
   private clock: THREE.Clock;
@@ -65,6 +69,10 @@ export class Renderer3D {
     this.groundPlane = this.createGround();
     this.gridHelper = this.createGrid();
     this.createStarField();
+    this.createDustParticles();
+    this.createNebulaClouds();
+    this.createGroundGlowRings();
+    this.createAmbientLights();
 
     this.minimapCanvas = document.createElement("canvas");
     this.minimapCanvas.width = 180;
@@ -107,10 +115,18 @@ export class Renderer3D {
 
   private createGround(): THREE.Mesh {
     const geo = new THREE.PlaneGeometry(this.mapWidth, this.mapHeight, 48, 32);
+    const posAttr = geo.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      const z = (Math.sin(x * 0.01) * Math.cos(y * 0.012) + Math.sin(x * 0.025 + y * 0.018)) * 1.5;
+      posAttr.setZ(i, z);
+    }
+    geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
       color: 0x0a0f1e,
-      roughness: 0.9,
-      metalness: 0.1,
+      roughness: 0.85,
+      metalness: 0.15,
     });
     const plane = new THREE.Mesh(geo, mat);
     plane.rotation.x = -Math.PI / 2;
@@ -126,6 +142,28 @@ export class Renderer3D {
     const border = new THREE.LineSegments(borderGeo, borderMat);
     border.position.set(this.mapWidth / 2, 1, this.mapHeight / 2);
     this.scene.add(border);
+
+    const edgeGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x1e40af,
+      transparent: true,
+      opacity: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const edgeSize = 20;
+    const edges = [
+      { w: this.mapWidth, h: edgeSize, x: this.mapWidth / 2, z: 0 },
+      { w: this.mapWidth, h: edgeSize, x: this.mapWidth / 2, z: this.mapHeight },
+      { w: edgeSize, h: this.mapHeight, x: 0, z: this.mapHeight / 2 },
+      { w: edgeSize, h: this.mapHeight, x: this.mapWidth, z: this.mapHeight / 2 },
+    ];
+    for (const e of edges) {
+      const edgeGeo = new THREE.PlaneGeometry(e.w, e.h);
+      const edgeMesh = new THREE.Mesh(edgeGeo, edgeGlowMat);
+      edgeMesh.rotation.x = -Math.PI / 2;
+      edgeMesh.position.set(e.x, 0.2, e.z);
+      this.scene.add(edgeMesh);
+    }
 
     return plane;
   }
@@ -176,6 +214,128 @@ export class Renderer3D {
     });
     this.starField = new THREE.Points(geo, mat);
     this.scene.add(this.starField);
+  }
+
+  private createDustParticles() {
+    const count = 400;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = Math.random() * this.mapWidth;
+      positions[i * 3 + 1] = 2 + Math.random() * 40;
+      positions[i * 3 + 2] = Math.random() * this.mapHeight;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0x4488cc,
+      size: 1.5,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.35,
+    });
+    this.dustParticles = new THREE.Points(geo, mat);
+    this.scene.add(this.dustParticles);
+  }
+
+  private createNebulaClouds() {
+    const nebulaColors = [0x1a0533, 0x0a1a3d, 0x2a0a2a, 0x0d1a33, 0x1a0a33];
+    for (let i = 0; i < 12; i++) {
+      const geo = new THREE.SphereGeometry(80 + Math.random() * 200, 8, 6);
+      const mat = new THREE.MeshBasicMaterial({
+        color: nebulaColors[i % nebulaColors.length],
+        transparent: true,
+        opacity: 0.08 + Math.random() * 0.06,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const cloud = new THREE.Mesh(geo, mat);
+      cloud.position.set(
+        Math.random() * this.mapWidth,
+        200 + Math.random() * 600,
+        Math.random() * this.mapHeight
+      );
+      cloud.scale.set(1 + Math.random(), 0.3 + Math.random() * 0.4, 1 + Math.random());
+      this.nebulaClouds.add(cloud);
+    }
+    this.scene.add(this.nebulaClouds);
+  }
+
+  private createGroundGlowRings() {
+    const positions = [
+      { x: this.mapWidth * 0.25, z: this.mapHeight * 0.75 },
+      { x: this.mapWidth * 0.75, z: this.mapHeight * 0.25 },
+      { x: this.mapWidth * 0.5, z: this.mapHeight * 0.5 },
+      { x: this.mapWidth * 0.15, z: this.mapHeight * 0.3 },
+      { x: this.mapWidth * 0.85, z: this.mapHeight * 0.7 },
+    ];
+    const colors = [0x1e40af, 0x7c3aed, 0x0e7490, 0x4338ca, 0x6d28d9];
+    for (let i = 0; i < positions.length; i++) {
+      const geo = new THREE.RingGeometry(30 + i * 8, 35 + i * 8, 32);
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i],
+        transparent: true,
+        opacity: 0.08,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(geo, mat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(positions[i].x, 0.3, positions[i].z);
+      this.scene.add(ring);
+      this.groundGlowRings.push(ring);
+    }
+  }
+
+  private createAmbientLights() {
+    const lightPositions = [
+      { x: this.mapWidth * 0.2, z: this.mapHeight * 0.8, color: 0x3b82f6 },
+      { x: this.mapWidth * 0.8, z: this.mapHeight * 0.2, color: 0xef4444 },
+      { x: this.mapWidth * 0.5, z: this.mapHeight * 0.5, color: 0x8b5cf6 },
+    ];
+    for (const lp of lightPositions) {
+      const light = new THREE.PointLight(lp.color, 0.4, 500, 2);
+      light.position.set(lp.x, 30, lp.z);
+      this.scene.add(light);
+      this.ambientLightPulse.push(light);
+    }
+  }
+
+  private updateAtmosphere(time: number) {
+    if (this.dustParticles) {
+      const positions = this.dustParticles.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < positions.count; i++) {
+        let y = positions.getY(i);
+        y += Math.sin(time * 0.0005 + i * 0.1) * 0.03;
+        let x = positions.getX(i) + Math.sin(time * 0.0003 + i * 0.5) * 0.05;
+        if (y > 45) y = 2;
+        if (y < 1) y = 40;
+        if (x > this.mapWidth) x = 0;
+        if (x < 0) x = this.mapWidth;
+        positions.setY(i, y);
+        positions.setX(i, x);
+      }
+      positions.needsUpdate = true;
+    }
+
+    for (let i = 0; i < this.nebulaClouds.children.length; i++) {
+      const cloud = this.nebulaClouds.children[i] as THREE.Mesh;
+      cloud.rotation.y = time * 0.00005 * (i + 1);
+      const mat = cloud.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.06 + Math.sin(time * 0.0003 + i * 1.5) * 0.03;
+    }
+
+    for (let i = 0; i < this.groundGlowRings.length; i++) {
+      const ring = this.groundGlowRings[i];
+      const scale = 1 + Math.sin(time * 0.001 + i * 1.2) * 0.15;
+      ring.scale.set(scale, scale, 1);
+      const mat = ring.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.05 + Math.sin(time * 0.0008 + i * 0.8) * 0.04;
+    }
+
+    for (let i = 0; i < this.ambientLightPulse.length; i++) {
+      const light = this.ambientLightPulse[i];
+      light.intensity = 0.3 + Math.sin(time * 0.0006 + i * 2.0) * 0.2;
+    }
   }
 
   private updateCameraPosition() {
@@ -633,6 +793,8 @@ export class Renderer3D {
     this.mapWidth = state.mapWidth;
     this.mapHeight = state.mapHeight;
 
+    this.updateAtmosphere(state.time);
+
     const activeIds = new Set<number>();
 
     for (const entity of state.entities) {
@@ -693,12 +855,17 @@ export class Renderer3D {
           });
         } else {
           group.scale.y = 1;
+          const t = state.time * 0.002;
           group.traverse((child) => {
             if (child instanceof THREE.Mesh) {
               const mat = child.material as THREE.MeshStandardMaterial;
               if (mat.transparent && mat.opacity < 1 && !mat.userData?.intentionalTransparency) {
                 mat.opacity = 1;
                 mat.transparent = false;
+              }
+              if (mat.emissive && mat.emissiveIntensity > 0) {
+                const base = 0.2;
+                mat.emissiveIntensity = base + Math.sin(t * 1.5 + building.id * 0.5) * 0.15;
               }
             }
           });
@@ -712,7 +879,24 @@ export class Renderer3D {
         const time = state.time * 0.002;
         if (resource.resourceType === "gellium") {
           const ring = group.children.find((c) => c instanceof THREE.Mesh && (c as THREE.Mesh).geometry instanceof THREE.TorusGeometry);
-          if (ring) ring.rotation.z = time * 2;
+          if (ring) {
+            ring.rotation.z = time * 2;
+            ring.rotation.x = Math.PI / 2 + Math.sin(time * 1.5) * 0.2;
+          }
+          const orb = group.children[0] as THREE.Mesh;
+          if (orb) {
+            orb.position.y = resource.size * 0.7 + Math.sin(time * 3) * 2;
+            const m = orb.material as THREE.MeshStandardMaterial;
+            m.emissiveIntensity = 0.4 + Math.sin(time * 4) * 0.3;
+          }
+        } else {
+          for (let ci = 0; ci < Math.min(3, group.children.length); ci++) {
+            const crystal = group.children[ci] as THREE.Mesh;
+            if (crystal) {
+              const m = crystal.material as THREE.MeshStandardMaterial;
+              m.emissiveIntensity = 0.3 + Math.sin(time * 2 + ci * 2.0) * 0.3;
+            }
+          }
         }
       }
     }
@@ -895,6 +1079,34 @@ export class Renderer3D {
       (line.material as THREE.Material).dispose();
     }
     this.attackLinePool = [];
+
+    if (this.dustParticles) {
+      this.scene.remove(this.dustParticles);
+      this.dustParticles.geometry.dispose();
+      (this.dustParticles.material as THREE.Material).dispose();
+      this.dustParticles = null;
+    }
+
+    this.nebulaClouds.traverse((child: THREE.Object3D) => {
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        (child.material as THREE.Material).dispose();
+      }
+    });
+    this.scene.remove(this.nebulaClouds);
+
+    for (const ring of this.groundGlowRings) {
+      this.scene.remove(ring);
+      ring.geometry.dispose();
+      (ring.material as THREE.Material).dispose();
+    }
+    this.groundGlowRings = [];
+
+    for (const light of this.ambientLightPulse) {
+      this.scene.remove(light);
+      light.dispose();
+    }
+    this.ambientLightPulse = [];
 
     this.entityMeshes.forEach((group) => {
       group.traverse((child: THREE.Object3D) => {
