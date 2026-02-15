@@ -46,12 +46,12 @@ export class Renderer3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.8;
+    this.renderer.toneMappingExposure = 1.2;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x040810);
-    this.scene.fog = new THREE.FogExp2(0x040810, 0.0003);
+    this.scene.background = new THREE.Color(0x060c1a);
+    this.scene.fog = new THREE.FogExp2(0x060c1a, 0.00025);
 
     this.camera = new THREE.PerspectiveCamera(
       50,
@@ -89,13 +89,13 @@ export class Renderer3D {
   }
 
   private setupLighting() {
-    const ambient = new THREE.AmbientLight(0x1a1a3e, 1.5);
+    const ambient = new THREE.AmbientLight(0x334466, 2.5);
     this.scene.add(ambient);
 
-    const hemiLight = new THREE.HemisphereLight(0x2244aa, 0x111122, 0.8);
+    const hemiLight = new THREE.HemisphereLight(0x4466cc, 0x1a1133, 1.2);
     this.scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0x8899cc, 2.0);
+    const dirLight = new THREE.DirectionalLight(0xaabbee, 2.5);
     dirLight.position.set(600, 800, -400);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.width = 2048;
@@ -108,25 +108,145 @@ export class Renderer3D {
     dirLight.shadow.camera.far = 3000;
     this.scene.add(dirLight);
 
-    const rimLight = new THREE.DirectionalLight(0x4466ff, 0.5);
+    const rimLight = new THREE.DirectionalLight(0x6688ff, 0.8);
     rimLight.position.set(-400, 300, 600);
     this.scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight(0x553388, 0.6);
+    fillLight.position.set(0, 400, 800);
+    this.scene.add(fillLight);
   }
 
+  private generateGroundTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2048;
+    canvas.height = 1365;
+    const ctx = canvas.getContext("2d")!;
+
+    const grad = ctx.createRadialGradient(1024, 683, 100, 1024, 683, 1200);
+    grad.addColorStop(0, "#151e35");
+    grad.addColorStop(0.4, "#0f1729");
+    grad.addColorStop(0.7, "#0c1220");
+    grad.addColorStop(1, "#080d18");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 2048, 1365);
+
+    ctx.strokeStyle = "rgba(59, 130, 246, 0.08)";
+    ctx.lineWidth = 0.5;
+    const hexSize = 40;
+    const hexH = hexSize * Math.sqrt(3);
+    for (let row = -1; row < 1365 / hexH + 1; row++) {
+      for (let col = -1; col < 2048 / (hexSize * 1.5) + 1; col++) {
+        const cx = col * hexSize * 1.5;
+        const cy = row * hexH + (col % 2 === 0 ? 0 : hexH / 2);
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const angle = (Math.PI / 3) * k + Math.PI / 6;
+          const hx = cx + hexSize * 0.9 * Math.cos(angle);
+          const hy = cy + hexSize * 0.9 * Math.sin(angle);
+          if (k === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+
+    const zones = [
+      { x: 200, y: 1100, r: 250, color: "rgba(59, 130, 246, 0.06)" },
+      { x: 1800, y: 250, r: 250, color: "rgba(239, 68, 68, 0.06)" },
+      { x: 1024, y: 683, r: 300, color: "rgba(139, 92, 246, 0.05)" },
+      { x: 600, y: 400, r: 180, color: "rgba(96, 165, 250, 0.04)" },
+      { x: 1400, y: 900, r: 180, color: "rgba(168, 85, 247, 0.04)" },
+    ];
+    for (const z of zones) {
+      const zg = ctx.createRadialGradient(z.x, z.y, 0, z.x, z.y, z.r);
+      zg.addColorStop(0, z.color);
+      zg.addColorStop(1, "transparent");
+      ctx.fillStyle = zg;
+      ctx.fillRect(0, 0, 2048, 1365);
+    }
+
+    ctx.lineWidth = 1;
+    const lineCount = 15;
+    for (let i = 0; i < lineCount; i++) {
+      const x1 = Math.random() * 2048;
+      const y1 = Math.random() * 1365;
+      const angle = Math.random() * Math.PI * 2;
+      const len = 100 + Math.random() * 400;
+      const x2 = x1 + Math.cos(angle) * len;
+      const y2 = y1 + Math.sin(angle) * len;
+      const lg = ctx.createLinearGradient(x1, y1, x2, y2);
+      const lineColor = i % 3 === 0 ? "59, 130, 246" : i % 3 === 1 ? "139, 92, 246" : "6, 182, 212";
+      lg.addColorStop(0, "transparent");
+      lg.addColorStop(0.3, `rgba(${lineColor}, 0.15)`);
+      lg.addColorStop(0.7, `rgba(${lineColor}, 0.15)`);
+      lg.addColorStop(1, "transparent");
+      ctx.strokeStyle = lg;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    const circuitNodes = 30;
+    for (let i = 0; i < circuitNodes; i++) {
+      const nx = Math.random() * 2048;
+      const ny = Math.random() * 1365;
+      const nr = 2 + Math.random() * 4;
+      const nodeColor = i % 2 === 0 ? "rgba(59, 130, 246, 0.2)" : "rgba(139, 92, 246, 0.2)";
+      ctx.fillStyle = nodeColor;
+      ctx.beginPath();
+      ctx.arc(nx, ny, nr, 0, Math.PI * 2);
+      ctx.fill();
+
+      const cg = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr * 6);
+      cg.addColorStop(0, nodeColor);
+      cg.addColorStop(1, "transparent");
+      ctx.fillStyle = cg;
+      ctx.fillRect(nx - nr * 6, ny - nr * 6, nr * 12, nr * 12);
+    }
+
+    for (let i = 0; i < 200; i++) {
+      const sx = Math.random() * 2048;
+      const sy = Math.random() * 1365;
+      const sr = Math.random() * 1.5;
+      const so = 0.05 + Math.random() * 0.15;
+      ctx.fillStyle = `rgba(100, 150, 255, ${so})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.anisotropy = 4;
+    tex.repeat.set(3, 3);
+    return tex;
+  }
+
+  private groundTexture: THREE.CanvasTexture | null = null;
+
   private createGround(): THREE.Mesh {
-    const geo = new THREE.PlaneGeometry(this.mapWidth, this.mapHeight, 48, 32);
+    const geo = new THREE.PlaneGeometry(this.mapWidth, this.mapHeight, 64, 42);
     const posAttr = geo.attributes.position;
     for (let i = 0; i < posAttr.count; i++) {
       const x = posAttr.getX(i);
       const y = posAttr.getY(i);
-      const z = (Math.sin(x * 0.01) * Math.cos(y * 0.012) + Math.sin(x * 0.025 + y * 0.018)) * 1.5;
+      const z = (Math.sin(x * 0.008) * Math.cos(y * 0.01) + Math.sin(x * 0.02 + y * 0.015) * 0.5) * 2;
       posAttr.setZ(i, z);
     }
     geo.computeVertexNormals();
+
+    this.groundTexture = this.generateGroundTexture();
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x0a0f1e,
-      roughness: 0.85,
-      metalness: 0.15,
+      map: this.groundTexture,
+      color: 0xffffff,
+      roughness: 0.75,
+      metalness: 0.2,
     });
     const plane = new THREE.Mesh(geo, mat);
     plane.rotation.x = -Math.PI / 2;
@@ -136,21 +256,21 @@ export class Renderer3D {
     this.scene.add(plane);
 
     const borderGeo = new THREE.EdgesGeometry(
-      new THREE.BoxGeometry(this.mapWidth, 2, this.mapHeight)
+      new THREE.BoxGeometry(this.mapWidth, 4, this.mapHeight)
     );
-    const borderMat = new THREE.LineBasicMaterial({ color: 0x1a3a6e, opacity: 0.5, transparent: true });
+    const borderMat = new THREE.LineBasicMaterial({ color: 0x3b82f6, opacity: 0.6, transparent: true });
     const border = new THREE.LineSegments(borderGeo, borderMat);
-    border.position.set(this.mapWidth / 2, 1, this.mapHeight / 2);
+    border.position.set(this.mapWidth / 2, 2, this.mapHeight / 2);
     this.scene.add(border);
 
     const edgeGlowMat = new THREE.MeshBasicMaterial({
-      color: 0x1e40af,
+      color: 0x3b82f6,
       transparent: true,
-      opacity: 0.1,
+      opacity: 0.15,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const edgeSize = 20;
+    const edgeSize = 30;
     const edges = [
       { w: this.mapWidth, h: edgeSize, x: this.mapWidth / 2, z: 0 },
       { w: this.mapWidth, h: edgeSize, x: this.mapWidth / 2, z: this.mapHeight },
@@ -161,7 +281,7 @@ export class Renderer3D {
       const edgeGeo = new THREE.PlaneGeometry(e.w, e.h);
       const edgeMesh = new THREE.Mesh(edgeGeo, edgeGlowMat);
       edgeMesh.rotation.x = -Math.PI / 2;
-      edgeMesh.position.set(e.x, 0.2, e.z);
+      edgeMesh.position.set(e.x, 0.3, e.z);
       this.scene.add(edgeMesh);
     }
 
@@ -173,44 +293,58 @@ export class Renderer3D {
     const spacing = 100;
     const mat = new THREE.LineBasicMaterial({
       color: 0x3b82f6,
-      opacity: 0.06,
+      opacity: 0.12,
+      transparent: true,
+    });
+    const matMajor = new THREE.LineBasicMaterial({
+      color: 0x6d9fff,
+      opacity: 0.2,
       transparent: true,
     });
 
     for (let x = 0; x <= this.mapWidth; x += spacing) {
-      const pts = [new THREE.Vector3(x, 0.1, 0), new THREE.Vector3(x, 0.1, this.mapHeight)];
+      const pts = [new THREE.Vector3(x, 0.15, 0), new THREE.Vector3(x, 0.15, this.mapHeight)];
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      group.add(new THREE.Line(geo, mat));
+      group.add(new THREE.Line(geo, x % 400 === 0 ? matMajor : mat));
     }
     for (let z = 0; z <= this.mapHeight; z += spacing) {
-      const pts = [new THREE.Vector3(0, 0.1, z), new THREE.Vector3(this.mapWidth, 0.1, z)];
+      const pts = [new THREE.Vector3(0, 0.15, z), new THREE.Vector3(this.mapWidth, 0.15, z)];
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      group.add(new THREE.Line(geo, mat));
+      group.add(new THREE.Line(geo, z % 400 === 0 ? matMajor : mat));
     }
     this.scene.add(group);
     return group;
   }
 
   private createStarField() {
-    const count = 800;
+    const count = 1500;
     const positions = new Float32Array(count * 3);
-    const sizes = new Float32Array(count);
+    const colors = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 4000 + this.mapWidth / 2;
-      positions[i * 3 + 1] = 300 + Math.random() * 1500;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 4000 + this.mapHeight / 2;
-      sizes[i] = 1 + Math.random() * 3;
+      positions[i * 3] = (Math.random() - 0.5) * 5000 + this.mapWidth / 2;
+      positions[i * 3 + 1] = 200 + Math.random() * 2000;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 5000 + this.mapHeight / 2;
+      const colorChoice = Math.random();
+      if (colorChoice < 0.6) {
+        colors[i * 3] = 0.9; colors[i * 3 + 1] = 0.95; colors[i * 3 + 2] = 1.0;
+      } else if (colorChoice < 0.8) {
+        colors[i * 3] = 0.6; colors[i * 3 + 1] = 0.7; colors[i * 3 + 2] = 1.0;
+      } else if (colorChoice < 0.9) {
+        colors[i * 3] = 1.0; colors[i * 3 + 1] = 0.85; colors[i * 3 + 2] = 0.6;
+      } else {
+        colors[i * 3] = 0.7; colors[i * 3 + 1] = 0.5; colors[i * 3 + 2] = 1.0;
+      }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute("size", new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
     const mat = new THREE.PointsMaterial({
-      color: 0xffffff,
-      size: 2,
+      size: 2.5,
       sizeAttenuation: true,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.8,
+      vertexColors: true,
     });
     this.starField = new THREE.Points(geo, mat);
     this.scene.add(this.starField);
@@ -238,24 +372,34 @@ export class Renderer3D {
   }
 
   private createNebulaClouds() {
-    const nebulaColors = [0x1a0533, 0x0a1a3d, 0x2a0a2a, 0x0d1a33, 0x1a0a33];
-    for (let i = 0; i < 12; i++) {
-      const geo = new THREE.SphereGeometry(80 + Math.random() * 200, 8, 6);
-      const mat = new THREE.MeshBasicMaterial({
-        color: nebulaColors[i % nebulaColors.length],
-        transparent: true,
-        opacity: 0.08 + Math.random() * 0.06,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const cloud = new THREE.Mesh(geo, mat);
-      cloud.position.set(
-        Math.random() * this.mapWidth,
-        200 + Math.random() * 600,
-        Math.random() * this.mapHeight
-      );
-      cloud.scale.set(1 + Math.random(), 0.3 + Math.random() * 0.4, 1 + Math.random());
-      this.nebulaClouds.add(cloud);
+    const nebulaSpecs = [
+      { color: 0x2211aa, x: 0.3, y: 0.6, size: 350, opacity: 0.12 },
+      { color: 0x6611aa, x: 0.7, y: 0.3, size: 400, opacity: 0.10 },
+      { color: 0x1133aa, x: 0.5, y: 0.5, size: 300, opacity: 0.08 },
+      { color: 0x441177, x: 0.2, y: 0.4, size: 250, opacity: 0.09 },
+      { color: 0x113366, x: 0.8, y: 0.7, size: 280, opacity: 0.09 },
+      { color: 0x3311aa, x: 0.1, y: 0.8, size: 200, opacity: 0.10 },
+      { color: 0x661144, x: 0.9, y: 0.2, size: 220, opacity: 0.08 },
+    ];
+    for (const spec of nebulaSpecs) {
+      for (let j = 0; j < 3; j++) {
+        const geo = new THREE.SphereGeometry(spec.size * (0.6 + Math.random() * 0.8), 12, 8);
+        const mat = new THREE.MeshBasicMaterial({
+          color: spec.color,
+          transparent: true,
+          opacity: spec.opacity * (0.5 + Math.random() * 0.5),
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const cloud = new THREE.Mesh(geo, mat);
+        cloud.position.set(
+          spec.x * this.mapWidth + (Math.random() - 0.5) * 300,
+          250 + Math.random() * 500,
+          spec.y * this.mapHeight + (Math.random() - 0.5) * 300
+        );
+        cloud.scale.set(1.5 + Math.random(), 0.4 + Math.random() * 0.3, 1.5 + Math.random());
+        this.nebulaClouds.add(cloud);
+      }
     }
     this.scene.add(this.nebulaClouds);
   }
@@ -267,34 +411,52 @@ export class Renderer3D {
       { x: this.mapWidth * 0.5, z: this.mapHeight * 0.5 },
       { x: this.mapWidth * 0.15, z: this.mapHeight * 0.3 },
       { x: this.mapWidth * 0.85, z: this.mapHeight * 0.7 },
+      { x: this.mapWidth * 0.4, z: this.mapHeight * 0.2 },
+      { x: this.mapWidth * 0.6, z: this.mapHeight * 0.8 },
     ];
-    const colors = [0x1e40af, 0x7c3aed, 0x0e7490, 0x4338ca, 0x6d28d9];
+    const colors = [0x1e40af, 0x7c3aed, 0x0e7490, 0x4338ca, 0x6d28d9, 0x2563eb, 0x9333ea];
     for (let i = 0; i < positions.length; i++) {
-      const geo = new THREE.RingGeometry(30 + i * 8, 35 + i * 8, 32);
+      const geo = new THREE.RingGeometry(25 + i * 6, 32 + i * 6, 48);
       const mat = new THREE.MeshBasicMaterial({
         color: colors[i],
         transparent: true,
-        opacity: 0.08,
+        opacity: 0.12,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
       const ring = new THREE.Mesh(geo, mat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(positions[i].x, 0.3, positions[i].z);
+      ring.position.set(positions[i].x, 0.4, positions[i].z);
       this.scene.add(ring);
       this.groundGlowRings.push(ring);
+
+      const discGeo = new THREE.CircleGeometry(20 + i * 4, 32);
+      const discMat = new THREE.MeshBasicMaterial({
+        color: colors[i],
+        transparent: true,
+        opacity: 0.05,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const disc = new THREE.Mesh(discGeo, discMat);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.set(positions[i].x, 0.35, positions[i].z);
+      this.scene.add(disc);
+      this.groundGlowRings.push(disc);
     }
   }
 
   private createAmbientLights() {
     const lightPositions = [
-      { x: this.mapWidth * 0.2, z: this.mapHeight * 0.8, color: 0x3b82f6 },
-      { x: this.mapWidth * 0.8, z: this.mapHeight * 0.2, color: 0xef4444 },
+      { x: this.mapWidth * 0.15, z: this.mapHeight * 0.85, color: 0x3b82f6 },
+      { x: this.mapWidth * 0.85, z: this.mapHeight * 0.15, color: 0xef4444 },
       { x: this.mapWidth * 0.5, z: this.mapHeight * 0.5, color: 0x8b5cf6 },
+      { x: this.mapWidth * 0.3, z: this.mapHeight * 0.3, color: 0x06b6d4 },
+      { x: this.mapWidth * 0.7, z: this.mapHeight * 0.7, color: 0xa855f7 },
     ];
     for (const lp of lightPositions) {
-      const light = new THREE.PointLight(lp.color, 0.4, 500, 2);
-      light.position.set(lp.x, 30, lp.z);
+      const light = new THREE.PointLight(lp.color, 0.8, 600, 2);
+      light.position.set(lp.x, 25, lp.z);
       this.scene.add(light);
       this.ambientLightPulse.push(light);
     }
@@ -1107,6 +1269,11 @@ export class Renderer3D {
       light.dispose();
     }
     this.ambientLightPulse = [];
+
+    if (this.groundTexture) {
+      this.groundTexture.dispose();
+      this.groundTexture = null;
+    }
 
     this.entityMeshes.forEach((group) => {
       group.traverse((child: THREE.Object3D) => {
