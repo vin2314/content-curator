@@ -75,6 +75,8 @@ export interface Unit extends Entity {
   carriedGellium: number;
   gatherTarget?: number;
   color: string;
+  path?: { x: number; y: number }[];
+  pathIndex?: number;
 }
 
 export interface Building extends Entity {

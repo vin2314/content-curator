@@ -1,10 +1,15 @@
 import type { GameState, Unit, Building, ResourceNode, FactionId, GameAction, NetworkAction } from "./types";
 import { factions } from "./factions";
+import { createPathGrid, PathGrid } from "./pathfinding";
 
 let nextEntityId = 1;
+let pathGrid: PathGrid | null = null;
+let pathGridUpdateTimer = 0;
 
 export function createInitialState(playerFaction: FactionId, enemyFaction: FactionId): GameState {
   nextEntityId = 1;
+  pathGrid = null;
+  pathGridUpdateTimer = 0;
   const mapWidth = 2400;
   const mapHeight = 1600;
 
@@ -156,6 +161,25 @@ function dist(a: { x: number; y: number }, b: { x: number; y: number }): number 
 }
 
 function moveToward(unit: Unit, tx: number, ty: number, dt: number): boolean {
+  if (unit.path && unit.path.length > 0 && unit.pathIndex !== undefined) {
+    while (unit.pathIndex < unit.path.length) {
+      const wp = unit.path[unit.pathIndex];
+      const wd = dist(unit, wp);
+      if (wd < 8) {
+        unit.pathIndex++;
+        continue;
+      }
+      const step = unit.speed * dt * 0.06;
+      const ratio = Math.min(step / wd, 1);
+      unit.x += (wp.x - unit.x) * ratio;
+      unit.y += (wp.y - unit.y) * ratio;
+      return false;
+    }
+    unit.path = undefined;
+    unit.pathIndex = undefined;
+    return true;
+  }
+
   const d = dist(unit, { x: tx, y: ty });
   if (d < 3) return true;
   const step = unit.speed * dt * 0.06;
@@ -163,6 +187,18 @@ function moveToward(unit: Unit, tx: number, ty: number, dt: number): boolean {
   unit.x += (tx - unit.x) * ratio;
   unit.y += (ty - unit.y) * ratio;
   return false;
+}
+
+function assignPath(unit: Unit, tx: number, ty: number) {
+  if (!pathGrid) return;
+  const waypoints = pathGrid.findPath(unit.x, unit.y, tx, ty, unit.size);
+  if (waypoints.length > 1) {
+    unit.path = waypoints;
+    unit.pathIndex = 0;
+  } else {
+    unit.path = undefined;
+    unit.pathIndex = undefined;
+  }
 }
 
 function resolveCollisions(state: GameState) {
@@ -529,9 +565,12 @@ function updateAI(state: GameState, dt: number) {
       if (playerBase) {
         for (const s of soldiers) {
           if (s.state === "idle") {
-            s.targetX = playerBase.x + (Math.random() - 0.5) * 60;
-            s.targetY = playerBase.y + (Math.random() - 0.5) * 60;
+            const tx = playerBase.x + (Math.random() - 0.5) * 60;
+            const ty = playerBase.y + (Math.random() - 0.5) * 60;
+            s.targetX = tx;
+            s.targetY = ty;
             s.state = "moving";
+            assignPath(s, tx, ty);
           }
         }
       }
@@ -542,6 +581,15 @@ function updateAI(state: GameState, dt: number) {
 export function update(state: GameState, dt: number) {
   if (state.gameOver) return;
   state.time += dt;
+
+  if (!pathGrid) {
+    pathGrid = createPathGrid(state.mapWidth, state.mapHeight);
+  }
+  pathGridUpdateTimer += dt;
+  if (pathGridUpdateTimer > 500) {
+    pathGridUpdateTimer = 0;
+    pathGrid.updateObstacles(state.entities);
+  }
 
   for (const e of state.entities) {
     if (e.type === "unit") updateUnit(state, e as Unit, dt);
@@ -591,6 +639,7 @@ export function dispatch(state: GameState, action: GameAction) {
         unit.targetY = action.y;
         unit.state = "moving";
         unit.targetEntity = undefined;
+        assignPath(unit, action.x, action.y);
       }
       break;
     }
@@ -609,6 +658,7 @@ export function dispatch(state: GameState, action: GameAction) {
           unit.targetX = action.x;
           unit.targetY = action.y;
           unit.state = "moving";
+          assignPath(unit, action.x, action.y);
         }
       }
       break;

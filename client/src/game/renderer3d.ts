@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { GameState, Unit, Building, ResourceNode } from "./types";
 import { factions as factionDefs } from "./factions";
+import { getSharedHeightMap, HeightMap } from "./heightmap";
 
 const GROUND_Y = 0;
 
@@ -229,24 +230,67 @@ export class Renderer3D {
   }
 
   private groundTexture: THREE.CanvasTexture | null = null;
+  private heightMap: HeightMap | null = null;
+
+  getTerrainHeight(worldX: number, worldZ: number): number {
+    if (!this.heightMap) return 0;
+    return this.heightMap.getHeight(worldX, worldZ);
+  }
 
   private createGround(): THREE.Mesh {
-    const geo = new THREE.PlaneGeometry(this.mapWidth, this.mapHeight, 64, 42);
+    this.heightMap = getSharedHeightMap(this.mapWidth, this.mapHeight);
+    const segX = 200;
+    const segZ = Math.round(segX * (this.mapHeight / this.mapWidth));
+    const geo = new THREE.PlaneGeometry(this.mapWidth, this.mapHeight, segX, segZ);
     const posAttr = geo.attributes.position;
     for (let i = 0; i < posAttr.count; i++) {
-      const x = posAttr.getX(i);
-      const y = posAttr.getY(i);
-      const z = (Math.sin(x * 0.008) * Math.cos(y * 0.01) + Math.sin(x * 0.02 + y * 0.015) * 0.5) * 2;
-      posAttr.setZ(i, z);
+      const localX = posAttr.getX(i);
+      const localY = posAttr.getY(i);
+      const worldX = localX + this.mapWidth / 2;
+      const worldZ = -localY + this.mapHeight / 2;
+      const h = this.heightMap.getHeight(worldX, worldZ);
+      posAttr.setZ(i, h);
     }
     geo.computeVertexNormals();
+
+    const normalAttr = geo.attributes.normal;
+    const colorAttr = new THREE.Float32BufferAttribute(new Float32Array(posAttr.count * 3), 3);
+    for (let i = 0; i < posAttr.count; i++) {
+      const h = posAttr.getZ(i);
+      const ny = normalAttr.getY(i);
+      const steepness = 1 - Math.abs(ny);
+
+      let r, g, b;
+      if (h < -2) {
+        r = 0.03; g = 0.06; b = 0.12;
+      } else if (h < 5) {
+        const t = (h + 2) / 7;
+        r = 0.04 + t * 0.02; g = 0.07 + t * 0.03; b = 0.14 + t * 0.02;
+      } else if (h < 20) {
+        const t = (h - 5) / 15;
+        r = 0.06 + t * 0.04; g = 0.10 + t * 0.02; b = 0.16 + t * 0.06;
+      } else {
+        const t = Math.min((h - 20) / 25, 1);
+        r = 0.10 + t * 0.06; g = 0.12 + t * 0.04; b = 0.22 + t * 0.10;
+      }
+
+      if (steepness > 0.3) {
+        const cliffT = Math.min((steepness - 0.3) * 3, 1);
+        r = r * (1 - cliffT) + 0.08 * cliffT;
+        g = g * (1 - cliffT) + 0.06 * cliffT;
+        b = b * (1 - cliffT) + 0.10 * cliffT;
+      }
+
+      colorAttr.setXYZ(i, r, g, b);
+    }
+    geo.setAttribute("color", colorAttr);
 
     this.groundTexture = this.generateGroundTexture();
     const mat = new THREE.MeshStandardMaterial({
       map: this.groundTexture,
-      color: 0xffffff,
-      roughness: 0.75,
-      metalness: 0.2,
+      vertexColors: true,
+      roughness: 0.8,
+      metalness: 0.15,
     });
     const plane = new THREE.Mesh(geo, mat);
     plane.rotation.x = -Math.PI / 2;
@@ -547,6 +591,13 @@ export class Renderer3D {
     const ndcY = -((sy - rect.top) / rect.height) * 2 + 1;
 
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const hits = this.raycaster.intersectObject(this.groundPlane);
+    if (hits.length > 0) {
+      const p = hits[0].point;
+      const wx = Math.max(0, Math.min(this.mapWidth, p.x));
+      const wy = Math.max(0, Math.min(this.mapHeight, p.z));
+      return { x: wx, y: wy };
+    }
     const groundPlane3 = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const target = new THREE.Vector3();
     const hit = this.raycaster.ray.intersectPlane(groundPlane3, target);
@@ -962,7 +1013,8 @@ export class Renderer3D {
     for (const entity of state.entities) {
       activeIds.add(entity.id);
       const group = this.getOrCreateEntityGroup(entity);
-      group.position.set(entity.x, 0, entity.y);
+      const terrainY = this.getTerrainHeight(entity.x, entity.y);
+      group.position.set(entity.x, terrainY, entity.y);
 
       if (entity.type === "unit") {
         const unit = entity as Unit;
@@ -1112,9 +1164,11 @@ export class Renderer3D {
         if (target) {
           const lineColor = unit.owner === "player" ? 0x22d3ee : 0xef4444;
           const line = this.getAttackLine(lineColor);
+          const uh = this.getTerrainHeight(unit.x, unit.y);
+          const th = this.getTerrainHeight(target.x, target.y);
           const points = [
-            new THREE.Vector3(unit.x, 8, unit.y),
-            new THREE.Vector3(target.x, 8, target.y),
+            new THREE.Vector3(unit.x, uh + 8, unit.y),
+            new THREE.Vector3(target.x, th + 8, target.y),
           ];
           line.geometry.dispose();
           line.geometry = new THREE.BufferGeometry().setFromPoints(points);
@@ -1138,7 +1192,8 @@ export class Renderer3D {
         this.buildPreview = new THREE.Mesh(geo, mat);
         this.scene.add(this.buildPreview);
       }
-      this.buildPreview.position.set(mouseWorldX, 10, mouseWorldY);
+      const bpH = this.getTerrainHeight(mouseWorldX, mouseWorldY);
+      this.buildPreview.position.set(mouseWorldX, bpH + 10, mouseWorldY);
       const mat = this.buildPreview.material as THREE.MeshBasicMaterial;
       mat.color.setHex(state.buildValid ? 0x22c55e : 0xef4444);
       this.buildPreview.visible = true;
@@ -1173,7 +1228,8 @@ export class Renderer3D {
         this.selectionBoxMesh.rotation.x = -Math.PI / 2;
         this.scene.add(this.selectionBoxMesh);
       }
-      this.selectionBoxMesh.position.set(minX + w / 2, 0.5, minZ + h / 2);
+      const sbH = this.getTerrainHeight(minX + w / 2, minZ + h / 2);
+      this.selectionBoxMesh.position.set(minX + w / 2, sbH + 0.5, minZ + h / 2);
       this.selectionBoxMesh.scale.set(w, h, 1);
       this.selectionBoxMesh.visible = true;
     } else {
