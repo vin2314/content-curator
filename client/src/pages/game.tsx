@@ -8,15 +8,12 @@ import {
   Pickaxe,
   Swords,
   Factory,
-  Home,
   Crosshair,
-  Hammer,
-  AlertTriangle,
 } from "lucide-react";
 import type { FactionId, Building, Unit, GameState } from "@/game/types";
 import { factions } from "@/game/factions";
 import { createInitialState, update, dispatch, resetAI, sendWorkersToGather } from "@/game/engine";
-import { render } from "@/game/renderer";
+import { Renderer3D } from "@/game/renderer3d";
 
 function FactionSelect({ onSelect }: { onSelect: (player: FactionId, enemy: FactionId) => void }) {
   const [playerFaction, setPlayerFaction] = useState<FactionId>("federation");
@@ -234,7 +231,8 @@ function GameCanvas({
   enemyFaction: FactionId;
   onBack: () => void;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const rendererRef = useRef<Renderer3D | null>(null);
   const stateRef = useRef<GameState | null>(null);
   const [hudState, setHudState] = useState<GameState | null>(null);
   const mouseRef = useRef({ x: 0, y: 0, worldX: 0, worldY: 0 });
@@ -252,34 +250,28 @@ function GameCanvas({
   const attackMoveRef = useRef(false);
   const [, navigate] = useLocation();
 
-  const screenToWorld = useCallback((sx: number, sy: number, camera: { x: number; y: number; zoom: number }) => {
-    return {
-      x: sx / camera.zoom + camera.x,
-      y: sy / camera.zoom + camera.y,
-    };
-  }, []);
-
   useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
     const state = createInitialState(playerFaction, enemyFaction);
     resetAI();
     stateRef.current = state;
     setHudState({ ...state });
 
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const renderer3d = new Renderer3D(container);
+    rendererRef.current = renderer3d;
+
+    renderer3d.setCameraTarget(200, state.mapHeight - 200);
 
     let animId: number;
     let lastTime = performance.now();
     let hudUpdateTimer = 0;
 
     function resize() {
-      if (!canvas) return;
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      if (!container) return;
+      renderer3d.resize(container.clientWidth, container.clientHeight);
     }
-    resize();
     window.addEventListener("resize", resize);
 
     function loop(now: number) {
@@ -287,42 +279,43 @@ function GameCanvas({
       lastTime = now;
       const dt = Math.min(rawDt, 50);
       const state = stateRef.current;
-      if (!state || !ctx || !canvas) return;
+      if (!state) return;
 
-      const edgeSpeed = 5;
+      const edgeSpeed = 4;
       const edgeSize = 30;
       const mx = mouseRef.current.x;
       const my = mouseRef.current.y;
-      if (mx < edgeSize) state.camera.x -= edgeSpeed;
-      if (mx > canvas.width - edgeSize) state.camera.x += edgeSpeed;
-      if (my < edgeSize) state.camera.y -= edgeSpeed;
-      if (my > canvas.height - edgeSize) state.camera.y += edgeSpeed;
+      if (mx < edgeSize) renderer3d.panCamera(-edgeSpeed, 0);
+      if (mx > container!.clientWidth - edgeSize) renderer3d.panCamera(edgeSpeed, 0);
+      if (my < edgeSize) renderer3d.panCamera(0, edgeSpeed);
+      if (my > container!.clientHeight - edgeSize) renderer3d.panCamera(0, -edgeSpeed);
 
-      const keySpeed = 6;
-      if (keysRef.current.has("ArrowLeft") || keysRef.current.has("a")) state.camera.x -= keySpeed;
-      if (keysRef.current.has("ArrowRight") || keysRef.current.has("d")) state.camera.x += keySpeed;
-      if (keysRef.current.has("ArrowUp") || keysRef.current.has("w")) state.camera.y -= keySpeed;
-      if (keysRef.current.has("ArrowDown") || keysRef.current.has("s")) state.camera.y += keySpeed;
+      const keySpeed = 5;
+      if (keysRef.current.has("ArrowLeft")) renderer3d.panCamera(-keySpeed, 0);
+      if (keysRef.current.has("ArrowRight")) renderer3d.panCamera(keySpeed, 0);
+      if (keysRef.current.has("ArrowUp")) renderer3d.panCamera(0, keySpeed);
+      if (keysRef.current.has("ArrowDown")) renderer3d.panCamera(0, -keySpeed);
 
-      const viewW = canvas.width / state.camera.zoom;
-      const viewH = canvas.height / state.camera.zoom;
-      state.camera.x = Math.max(0, Math.min(state.mapWidth - viewW, state.camera.x));
-      state.camera.y = Math.max(0, Math.min(state.mapHeight - viewH, state.camera.y));
+      const camTarget = renderer3d.getCameraTarget();
+      state.camera.x = camTarget.x;
+      state.camera.y = camTarget.z;
 
-      const world = screenToWorld(mouseRef.current.x, mouseRef.current.y, state.camera);
-      mouseRef.current.worldX = world.x;
-      mouseRef.current.worldY = world.y;
+      const worldPos = renderer3d.screenToWorld(mouseRef.current.x, mouseRef.current.y);
+      if (worldPos) {
+        mouseRef.current.worldX = worldPos.x;
+        mouseRef.current.worldY = worldPos.y;
+      }
 
       if (state.buildMode) {
-        state.buildPreviewX = world.x;
-        state.buildPreviewY = world.y;
+        state.buildPreviewX = mouseRef.current.worldX;
+        state.buildPreviewY = mouseRef.current.worldY;
         let blocked = false;
         const bDef = factions[state.playerFaction].buildings[state.buildMode];
         if (bDef) {
           for (const e of state.entities) {
             if (e.type === "resource") continue;
-            const dx = e.x - world.x;
-            const dy = e.y - world.y;
+            const dx = e.x - mouseRef.current.worldX;
+            const dy = e.y - mouseRef.current.worldY;
             if (Math.sqrt(dx * dx + dy * dy) < e.size + bDef.size) {
               blocked = true;
               break;
@@ -334,23 +327,9 @@ function GameCanvas({
 
       update(state, dt);
 
-      render(ctx, state, canvas.width, canvas.height, mouseRef.current.worldX, mouseRef.current.worldY);
+      renderer3d.render(state, mouseRef.current.worldX, mouseRef.current.worldY);
 
-      if (state.gameOver) {
-        ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = state.winner === "player" ? "#22c55e" : "#ef4444";
-        ctx.font = "bold 64px Oxanium, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(
-          state.winner === "player" ? "VICTORY" : "DEFEAT",
-          canvas.width / 2,
-          canvas.height / 2 - 20
-        );
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = "20px Oxanium, sans-serif";
-        ctx.fillText("Click anywhere to continue", canvas.width / 2, canvas.height / 2 + 30);
-      }
+      
 
       hudUpdateTimer += dt;
       if (hudUpdateTimer > 200) {
@@ -365,6 +344,8 @@ function GameCanvas({
       animId = requestAnimationFrame(loop);
     }
     animId = requestAnimationFrame(loop);
+
+    const canvas = renderer3d.getCanvas();
 
     function handleMouseDown(e: MouseEvent) {
       const state = stateRef.current;
@@ -389,7 +370,8 @@ function GameCanvas({
           return;
         }
 
-        const world = screenToWorld(e.clientX, e.clientY, state.camera);
+        const world = renderer3d.screenToWorld(e.clientX, e.clientY);
+        if (!world) return;
 
         if (attackMoveRef.current) {
           dispatch(state, { type: "ATTACK_MOVE", x: world.x, y: world.y });
@@ -441,7 +423,8 @@ function GameCanvas({
       }
 
       if (e.button === 0) {
-        const world = screenToWorld(e.clientX, e.clientY, state.camera);
+        const world = renderer3d.screenToWorld(e.clientX, e.clientY);
+        if (!world) return;
 
         if (state.buildMode) {
           if (state.buildValid) {
@@ -459,19 +442,18 @@ function GameCanvas({
       mouseRef.current.y = e.clientY;
 
       if (panRef.current.panningMouse) {
-        const state = stateRef.current;
-        if (state) {
-          state.camera.x -= (e.clientX - panRef.current.lastX) / state.camera.zoom;
-          state.camera.y -= (e.clientY - panRef.current.lastY) / state.camera.zoom;
-          panRef.current.lastX = e.clientX;
-          panRef.current.lastY = e.clientY;
-        }
+        const dx = (e.clientX - panRef.current.lastX) * 0.5;
+        const dy = (e.clientY - panRef.current.lastY) * 0.5;
+        renderer3d.panCamera(-dx, dy);
+        panRef.current.lastX = e.clientX;
+        panRef.current.lastY = e.clientY;
         return;
       }
 
       const state = stateRef.current;
       if (!state) return;
-      const world = screenToWorld(e.clientX, e.clientY, state.camera);
+      const world = renderer3d.screenToWorld(e.clientX, e.clientY);
+      if (!world) return;
 
       if (dragRef.current.dragging) {
         state.selectionBox = {
@@ -493,7 +475,13 @@ function GameCanvas({
       if (!state) return;
 
       if (e.button === 0 && dragRef.current.dragging) {
-        const world = screenToWorld(e.clientX, e.clientY, state.camera);
+        const world = renderer3d.screenToWorld(e.clientX, e.clientY);
+        if (!world) {
+          dragRef.current.dragging = false;
+          state.selectionBox = null;
+          return;
+        }
+
         const dx = Math.abs(world.x - dragRef.current.startX);
         const dy = Math.abs(world.y - dragRef.current.startY);
 
@@ -533,10 +521,8 @@ function GameCanvas({
     }
 
     function handleWheel(e: WheelEvent) {
-      const state = stateRef.current;
-      if (!state) return;
-      const delta = e.deltaY > 0 ? 0.9 : 1.1;
-      state.camera.zoom = Math.max(0.4, Math.min(2, state.camera.zoom * delta));
+      e.preventDefault();
+      renderer3d.zoomCamera(e.deltaY);
     }
 
     function handleKeyDown(e: KeyboardEvent) {
@@ -562,6 +548,13 @@ function GameCanvas({
       if (e.key === "g" || e.key === "G") {
         sendWorkersToGather(state);
       }
+
+      if (e.key === "q" || e.key === "Q") {
+        renderer3d.rotateCamera(-0.05);
+      }
+      if (e.key === "e" || e.key === "E") {
+        renderer3d.rotateCamera(0.05);
+      }
     }
 
     function handleKeyUp(e: KeyboardEvent) {
@@ -575,7 +568,7 @@ function GameCanvas({
     canvas.addEventListener("mousedown", handleMouseDown);
     canvas.addEventListener("mousemove", handleMouseMove);
     canvas.addEventListener("mouseup", handleMouseUp);
-    canvas.addEventListener("wheel", handleWheel);
+    canvas.addEventListener("wheel", handleWheel, { passive: false });
     canvas.addEventListener("contextmenu", handleContextMenu);
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
@@ -590,8 +583,9 @@ function GameCanvas({
       canvas.removeEventListener("contextmenu", handleContextMenu);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
+      renderer3d.dispose();
     };
-  }, [playerFaction, enemyFaction, screenToWorld, onBack]);
+  }, [playerFaction, enemyFaction, onBack]);
 
   const handleHudAction = useCallback((action: string, data?: any) => {
     const state = stateRef.current;
@@ -615,28 +609,52 @@ function GameCanvas({
 
   return (
     <div className="relative w-screen h-screen overflow-hidden" data-testid="section-game-canvas">
-      <canvas ref={canvasRef} className="absolute inset-0 block cursor-crosshair" data-testid="canvas-game" />
+      <div ref={containerRef} className="w-full h-full" />
 
-      <div className="absolute top-2 left-2 z-10">
-        <Button variant="ghost" size="sm" onClick={onBack} data-testid="button-back-select">
+      <div className="absolute top-2 left-2 flex items-center gap-2 z-10">
+        <Button variant="ghost" size="sm" onClick={onBack} data-testid="button-back-from-game">
           <ArrowLeft className="w-4 h-4 mr-1" />
-          Menu
+          Exit
         </Button>
+        {hudState?.buildMode && (
+          <Badge variant="secondary" className="text-xs">
+            Build Mode: {hudState.buildMode} (RMB/Esc to cancel)
+          </Badge>
+        )}
+        {attackMoveRef.current && (
+          <Badge variant="destructive" className="text-xs">
+            Attack Move (click target)
+          </Badge>
+        )}
       </div>
 
       <div className="absolute top-2 right-2 z-10">
         <Card className="p-2">
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span>LMB: Select</span>
-            <span>RMB: Move/Attack</span>
-            <span>A: Attack Move</span>
-            <span>G: Gather</span>
-            <span>Scroll: Zoom</span>
-          </div>
+          <p className="text-xs text-muted-foreground leading-tight">
+            LMB: Select | RMB: Move/Attack | Wheel: Zoom<br />
+            Middle: Pan | Q/E: Rotate | A: Attack-Move | G: Gather
+          </p>
         </Card>
       </div>
 
       <GameHUD state={hudState} onAction={handleHudAction} />
+
+      {hudState?.gameOver && (
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center z-30 cursor-pointer"
+          style={{ backgroundColor: "rgba(0,0,0,0.6)" }}
+          onClick={onBack}
+          data-testid="overlay-game-over"
+        >
+          <h1
+            className="text-6xl font-bold mb-4"
+            style={{ color: hudState.winner === "player" ? "#22c55e" : "#ef4444" }}
+          >
+            {hudState.winner === "player" ? "VICTORY" : "DEFEAT"}
+          </h1>
+          <p className="text-lg text-muted-foreground">Click anywhere to continue</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -649,9 +667,9 @@ export default function GamePage() {
   if (!gameStarted) {
     return (
       <FactionSelect
-        onSelect={(p, e) => {
-          setPlayerFaction(p);
-          setEnemyFaction(e);
+        onSelect={(player, enemy) => {
+          setPlayerFaction(player);
+          setEnemyFaction(enemy);
           setGameStarted(true);
         }}
       />

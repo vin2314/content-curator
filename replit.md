@@ -2,9 +2,18 @@
 
 ## Overview
 
-This is a promotional website AND playable browser-based RTS game for "StarLegion: Epoch of Schism," a sci-fi real-time strategy game concept. The site showcases the game's universe, factions, units, campaign story, and multiplayer features through a landing page, and includes a fully playable 2D RTS game built with HTML5 Canvas.
+This is a promotional website AND playable browser-based RTS game for "StarLegion: Epoch of Schism," a sci-fi real-time strategy game concept. The site showcases the game's universe, factions, units, campaign story, and multiplayer features through a landing page, and includes a fully playable 3D RTS game built with Three.js (WebGL).
 
 The game features three factions (Solar Federation, Chaos Corporation, Cult of Architects), base building, resource gathering, unit production, combat, and an AI opponent — inspired by Ancient Wars: Sparta but set in a sci-fi universe.
+
+### 3D Game Engine
+- **Rendering**: Three.js WebGL with PerspectiveCamera, shadow mapping, and fog
+- **3D Models**: Procedural geometries (cylinders, boxes, cones, spheres) with faction-colored materials
+- **Camera**: RTS-style perspective camera with pan (WASD/edge scroll/middle-click), zoom (scroll wheel), and rotation (Q/E)
+- **Mouse Picking**: Raycasting against ground plane for unit selection, movement commands, and building placement
+- **Entity System**: Mesh groups tracked by entity ID with automatic creation/disposal lifecycle
+- **Visual Effects**: Selection rings (torus), HP bars (billboarded planes), attack lines (pooled), build preview (wireframe box), crystal/orb resource nodes, starfield particles
+- **Minimap**: 2D canvas overlay rendered on top of 3D scene
 
 ## User Preferences
 
