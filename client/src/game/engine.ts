@@ -1,4 +1,4 @@
-import type { GameState, Unit, Building, ResourceNode, FactionId, GameAction } from "./types";
+import type { GameState, Unit, Building, ResourceNode, FactionId, GameAction, NetworkAction } from "./types";
 import { factions } from "./factions";
 
 let nextEntityId = 1;
@@ -27,6 +27,8 @@ export function createInitialState(playerFaction: FactionId, enemyFaction: Facti
     buildValid: false,
     buildPreviewX: 0,
     buildPreviewY: 0,
+    multiplayer: false,
+    localRole: "player",
   };
 
   const playerBase = spawnBuilding(state, "base", playerFaction, "player", 200, mapHeight - 200);
@@ -548,7 +550,9 @@ export function update(state: GameState, dt: number) {
 
   resolveCollisions(state);
 
-  updateAI(state, dt);
+  if (!state.multiplayer) {
+    updateAI(state, dt);
+  }
 
   state.entities = state.entities.filter((e) => {
     if (e.type === "resource") return (e as ResourceNode).amount > 0;
@@ -568,6 +572,10 @@ export function update(state: GameState, dt: number) {
 }
 
 export function dispatch(state: GameState, action: GameAction) {
+  const myOwner = state.localRole;
+  const myFaction = myOwner === "player" ? state.playerFaction : state.enemyFaction;
+  const myResources = myOwner === "player" ? state.playerResources : state.enemyResources;
+
   switch (action.type) {
     case "SELECT": {
       state.selectedIds = new Set(action.ids);
@@ -578,7 +586,7 @@ export function dispatch(state: GameState, action: GameAction) {
         const e = state.entities.find((e) => e.id === id);
         if (!e || e.type !== "unit") continue;
         const unit = e as Unit;
-        if (unit.owner !== "player") continue;
+        if (unit.owner !== myOwner) continue;
         unit.targetX = action.x;
         unit.targetY = action.y;
         unit.state = "moving";
@@ -591,7 +599,7 @@ export function dispatch(state: GameState, action: GameAction) {
         const e = state.entities.find((e) => e.id === id);
         if (!e || e.type !== "unit") continue;
         const unit = e as Unit;
-        if (unit.owner !== "player") continue;
+        if (unit.owner !== myOwner) continue;
 
         const target = findNearestEnemy(state, unit, 300);
         if (target) {
@@ -607,13 +615,13 @@ export function dispatch(state: GameState, action: GameAction) {
     }
     case "BUILD_UNIT": {
       const building = state.entities.find((e) => e.id === action.buildingId) as Building | undefined;
-      if (!building || building.type !== "building" || building.owner !== "player" || !building.built) break;
-      const unitDef = factions[state.playerFaction].units[action.unitType];
+      if (!building || building.type !== "building" || building.owner !== myOwner || !building.built) break;
+      const unitDef = factions[myFaction].units[action.unitType];
       if (!unitDef) break;
-      if (state.playerResources.minerals < unitDef.cost.minerals || state.playerResources.gellium < unitDef.cost.gellium) break;
+      if (myResources.minerals < unitDef.cost.minerals || myResources.gellium < unitDef.cost.gellium) break;
       if (building.buildQueue.length >= 5) break;
-      state.playerResources.minerals -= unitDef.cost.minerals;
-      state.playerResources.gellium -= unitDef.cost.gellium;
+      myResources.minerals -= unitDef.cost.minerals;
+      myResources.gellium -= unitDef.cost.gellium;
       building.buildQueue.push({
         unitType: action.unitType,
         progress: 0,
@@ -622,9 +630,9 @@ export function dispatch(state: GameState, action: GameAction) {
       break;
     }
     case "PLACE_BUILDING": {
-      const bDef = factions[state.playerFaction].buildings[action.buildingType];
+      const bDef = factions[myFaction].buildings[action.buildingType];
       if (!bDef) break;
-      if (state.playerResources.minerals < bDef.cost.minerals || state.playerResources.gellium < bDef.cost.gellium) break;
+      if (myResources.minerals < bDef.cost.minerals || myResources.gellium < bDef.cost.gellium) break;
 
       let blocked = false;
       for (const e of state.entities) {
@@ -634,9 +642,9 @@ export function dispatch(state: GameState, action: GameAction) {
       }
       if (blocked) break;
 
-      state.playerResources.minerals -= bDef.cost.minerals;
-      state.playerResources.gellium -= bDef.cost.gellium;
-      const b = spawnBuilding(state, action.buildingType, state.playerFaction, "player", action.x, action.y);
+      myResources.minerals -= bDef.cost.minerals;
+      myResources.gellium -= bDef.cost.gellium;
+      const b = spawnBuilding(state, action.buildingType, myFaction, myOwner, action.x, action.y);
       b.built = false;
       b.buildProgress = 0;
 
@@ -644,7 +652,7 @@ export function dispatch(state: GameState, action: GameAction) {
         const e = state.entities.find((e) => e.id === id);
         if (!e || e.type !== "unit") continue;
         const unit = e as Unit;
-        if (unit.isWorker && unit.owner === "player") {
+        if (unit.isWorker && unit.owner === myOwner) {
           unit.targetX = action.x;
           unit.targetY = action.y;
           unit.state = "moving";
@@ -664,9 +672,106 @@ export function dispatch(state: GameState, action: GameAction) {
   }
 }
 
+export function dispatchRemote(state: GameState, action: NetworkAction, owner: "player" | "enemy") {
+  const faction = owner === "player" ? state.playerFaction : state.enemyFaction;
+  const resources = owner === "player" ? state.playerResources : state.enemyResources;
+  const factionDef = factions[faction];
+
+  switch (action.type) {
+    case "MOVE": {
+      for (const id of action.unitIds) {
+        const e = state.entities.find((e) => e.id === id);
+        if (!e || e.type !== "unit") continue;
+        const unit = e as Unit;
+        if (unit.owner !== owner) continue;
+        unit.targetX = action.x;
+        unit.targetY = action.y;
+        unit.state = "moving";
+        unit.targetEntity = undefined;
+      }
+      break;
+    }
+    case "ATTACK_MOVE": {
+      for (const id of action.unitIds) {
+        const e = state.entities.find((e) => e.id === id);
+        if (!e || e.type !== "unit") continue;
+        const unit = e as Unit;
+        if (unit.owner !== owner) continue;
+        const target = findNearestEnemy(state, unit, 300);
+        if (target) {
+          unit.targetEntity = target.id;
+          unit.state = "attacking";
+        } else {
+          unit.targetX = action.x;
+          unit.targetY = action.y;
+          unit.state = "moving";
+        }
+      }
+      break;
+    }
+    case "ATTACK_TARGET": {
+      for (const id of action.unitIds) {
+        const e = state.entities.find((e) => e.id === id);
+        if (!e || e.type !== "unit") continue;
+        const unit = e as Unit;
+        if (unit.owner !== owner) continue;
+        unit.targetEntity = action.targetId;
+        unit.state = "attacking";
+      }
+      break;
+    }
+    case "GATHER": {
+      for (const id of action.unitIds) {
+        const e = state.entities.find((e) => e.id === id);
+        if (!e || e.type !== "unit") continue;
+        const unit = e as Unit;
+        if (unit.owner !== owner || !unit.isWorker) continue;
+        unit.gatherTarget = action.resourceId;
+        unit.state = "gathering";
+      }
+      break;
+    }
+    case "BUILD_UNIT": {
+      const building = state.entities.find((e) => e.id === action.buildingId) as Building | undefined;
+      if (!building || building.type !== "building" || building.owner !== owner || !building.built) break;
+      const unitDef = factionDef.units[action.unitType];
+      if (!unitDef) break;
+      if (resources.minerals < unitDef.cost.minerals || resources.gellium < unitDef.cost.gellium) break;
+      if (building.buildQueue.length >= 5) break;
+      resources.minerals -= unitDef.cost.minerals;
+      resources.gellium -= unitDef.cost.gellium;
+      building.buildQueue.push({
+        unitType: action.unitType,
+        progress: 0,
+        buildTime: unitDef.buildTime,
+      });
+      break;
+    }
+    case "PLACE_BUILDING": {
+      const bDef = factionDef.buildings[action.buildingType];
+      if (!bDef) break;
+      if (resources.minerals < bDef.cost.minerals || resources.gellium < bDef.cost.gellium) break;
+      let blocked = false;
+      for (const e of state.entities) {
+        if (e.type === "resource") continue;
+        const d = dist(e, { x: action.x, y: action.y });
+        if (d < e.size + bDef.size) { blocked = true; break; }
+      }
+      if (blocked) break;
+      resources.minerals -= bDef.cost.minerals;
+      resources.gellium -= bDef.cost.gellium;
+      const b = spawnBuilding(state, action.buildingType, faction, owner, action.x, action.y);
+      b.built = false;
+      b.buildProgress = 0;
+      break;
+    }
+  }
+}
+
 export function sendWorkersToGather(state: GameState) {
+  const myOwner = state.localRole;
   const workers = state.entities.filter(
-    (e) => e.type === "unit" && (e as Unit).isWorker && state.selectedIds.has(e.id) && (e as Unit).owner === "player"
+    (e) => e.type === "unit" && (e as Unit).isWorker && state.selectedIds.has(e.id) && (e as Unit).owner === myOwner
   ) as Unit[];
 
   for (const w of workers) {

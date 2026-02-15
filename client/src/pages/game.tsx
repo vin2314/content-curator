@@ -3,33 +3,34 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   ArrowLeft,
   Pickaxe,
   Swords,
   Factory,
   Crosshair,
+  Globe,
+  Monitor,
+  Copy,
+  Users,
+  Loader2,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
-import type { FactionId, Building, Unit, GameState } from "@/game/types";
+import type { FactionId, Building, Unit, GameState, NetworkAction } from "@/game/types";
 import { factions } from "@/game/factions";
-import { createInitialState, update, dispatch, resetAI, sendWorkersToGather } from "@/game/engine";
+import { createInitialState, update, dispatch, resetAI, sendWorkersToGather, dispatchRemote } from "@/game/engine";
 import { Renderer3D } from "@/game/renderer3d";
 
-function FactionSelect({ onSelect }: { onSelect: (player: FactionId, enemy: FactionId) => void }) {
-  const [playerFaction, setPlayerFaction] = useState<FactionId>("federation");
+type GameMode = "select" | "singleplayer" | "lobby" | "online";
+
+function ModeSelect({ onMode }: { onMode: (mode: "singleplayer" | "lobby") => void }) {
   const [, navigate] = useLocation();
 
-  const factionList: { id: FactionId; name: string; color: string; desc: string }[] = [
-    { id: "federation", name: "Solar Federation", color: "#3b82f6", desc: "Heavy armor, strong tanks, fast builders" },
-    { id: "chaos", name: "Chaos Corporation", color: "#ef4444", desc: "Fast units, stealth ops, bio-beasts" },
-    { id: "cult", name: "Cult of Architects", color: "#a855f7", desc: "Psionic powers, plasma golems, warp tech" },
-  ];
-
-  const enemyOptions = factionList.filter((f) => f.id !== playerFaction);
-
   return (
-    <div className="min-h-screen flex items-center justify-center p-6" data-testid="section-faction-select">
-      <div className="max-w-2xl w-full">
+    <div className="min-h-screen flex items-center justify-center p-6" data-testid="section-mode-select">
+      <div className="max-w-md w-full">
         <div className="mb-8">
           <Button variant="ghost" size="sm" onClick={() => navigate("/")} data-testid="button-back-home">
             <ArrowLeft className="w-4 h-4 mr-2" />
@@ -42,51 +43,477 @@ function FactionSelect({ onSelect }: { onSelect: (player: FactionId, enemy: Fact
             <span className="text-foreground">STAR</span>
             <span className="text-primary">LEGION</span>
           </h1>
-          <p className="text-muted-foreground tracking-widest uppercase">Choose Your Faction</p>
+          <p className="text-muted-foreground tracking-widest uppercase">Select Game Mode</p>
         </div>
 
-        <div className="grid gap-4 mb-8">
-          {factionList.map((f) => (
-            <div
-              key={f.id}
-              onClick={() => setPlayerFaction(f.id)}
-              className={`p-4 rounded-md border-2 cursor-pointer transition-all duration-200 ${
-                playerFaction === f.id
-                  ? "border-primary bg-primary/10"
-                  : "border-border hover-elevate"
-              }`}
-              data-testid={`button-select-faction-${f.id}`}
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  className="w-10 h-10 rounded-md flex items-center justify-center"
-                  style={{ backgroundColor: f.color + "20", border: `2px solid ${f.color}` }}
-                >
-                  <div className="w-4 h-4 rounded-full" style={{ backgroundColor: f.color }} />
-                </div>
-                <div>
-                  <h3 className="font-bold">{f.name}</h3>
-                  <p className="text-sm text-muted-foreground">{f.desc}</p>
-                </div>
+        <div className="grid gap-4">
+          <Card
+            className="p-6 cursor-pointer hover-elevate"
+            onClick={() => onMode("singleplayer")}
+            data-testid="button-mode-singleplayer"
+          >
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-md bg-blue-500/20 border border-blue-500/40 flex items-center justify-center">
+                <Monitor className="w-6 h-6 text-blue-400" />
+              </div>
+              <div>
+                <h3 className="font-bold text-lg">VS AI</h3>
+                <p className="text-sm text-muted-foreground">Play against the computer</p>
               </div>
             </div>
-          ))}
-        </div>
+          </Card>
 
-        <div className="text-center">
-          <p className="text-sm text-muted-foreground mb-4">Your enemy will be randomly assigned</p>
-          <Button
-            size="lg"
-            onClick={() => {
-              const enemy = enemyOptions[Math.floor(Math.random() * enemyOptions.length)];
-              onSelect(playerFaction, enemy.id);
-            }}
-            data-testid="button-start-game"
+          <Card
+            className="p-6 cursor-pointer hover-elevate"
+            onClick={() => onMode("lobby")}
+            data-testid="button-mode-online"
           >
-            <Swords className="w-4 h-4 mr-2" />
-            Start Battle
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-md bg-green-500/20 border border-green-500/40 flex items-center justify-center">
+                <Globe className="w-6 h-6 text-green-400" />
+              </div>
+              <div>
+                <h3 className="font-bold text-lg">Online</h3>
+                <p className="text-sm text-muted-foreground">Play against another player</p>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FactionSelect({ onSelect }: { onSelect: (player: FactionId, enemy: FactionId) => void }) {
+  const [playerFaction, setPlayerFaction] = useState<FactionId>("federation");
+
+  const factionList: { id: FactionId; name: string; color: string; desc: string }[] = [
+    { id: "federation", name: "Solar Federation", color: "#3b82f6", desc: "Heavy armor, strong tanks, fast builders" },
+    { id: "chaos", name: "Chaos Corporation", color: "#ef4444", desc: "Fast units, stealth ops, bio-beasts" },
+    { id: "cult", name: "Cult of Architects", color: "#a855f7", desc: "Psionic powers, plasma golems, warp tech" },
+  ];
+
+  const enemyOptions = factionList.filter((f) => f.id !== playerFaction);
+
+  return (
+    <div className="max-w-2xl w-full mx-auto">
+      <div className="text-center mb-8">
+        <p className="text-muted-foreground tracking-widest uppercase">Choose Your Faction</p>
+      </div>
+
+      <div className="grid gap-4 mb-8">
+        {factionList.map((f) => (
+          <div
+            key={f.id}
+            onClick={() => setPlayerFaction(f.id)}
+            className={`p-4 rounded-md border-2 cursor-pointer transition-all duration-200 ${
+              playerFaction === f.id
+                ? "border-primary bg-primary/10"
+                : "border-border hover-elevate"
+            }`}
+            data-testid={`button-select-faction-${f.id}`}
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className="w-10 h-10 rounded-md flex items-center justify-center"
+                style={{ backgroundColor: f.color + "20", border: `2px solid ${f.color}` }}
+              >
+                <div className="w-4 h-4 rounded-full" style={{ backgroundColor: f.color }} />
+              </div>
+              <div>
+                <h3 className="font-bold">{f.name}</h3>
+                <p className="text-sm text-muted-foreground">{f.desc}</p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="text-center">
+        <p className="text-sm text-muted-foreground mb-4">Your enemy will be randomly assigned</p>
+        <Button
+          size="lg"
+          onClick={() => {
+            const enemy = enemyOptions[Math.floor(Math.random() * enemyOptions.length)];
+            onSelect(playerFaction, enemy.id);
+          }}
+          data-testid="button-start-game"
+        >
+          <Swords className="w-4 h-4 mr-2" />
+          Start Battle
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+interface LobbyState {
+  connected: boolean;
+  roomCode: string | null;
+  role: "player" | "enemy" | null;
+  playersCount: number;
+  opponentFaction: string | null;
+  error: string | null;
+  gameStarting: boolean;
+}
+
+function OnlineLobby({
+  onGameStart,
+  onBack,
+}: {
+  onGameStart: (role: "player" | "enemy", playerFaction: FactionId, enemyFaction: FactionId, ws: WebSocket) => void;
+  onBack: () => void;
+}) {
+  const [playerFaction, setPlayerFaction] = useState<FactionId>("federation");
+  const [joinCode, setJoinCode] = useState("");
+  const [lobby, setLobby] = useState<LobbyState>({
+    connected: false,
+    roomCode: null,
+    role: null,
+    playersCount: 0,
+    opponentFaction: null,
+    error: null,
+    gameStarting: false,
+  });
+  const wsRef = useRef<WebSocket | null>(null);
+  const lobbyRef = useRef(lobby);
+  const gameStartedRef = useRef(false);
+  lobbyRef.current = lobby;
+
+  const factionList: { id: FactionId; name: string; color: string }[] = [
+    { id: "federation", name: "Solar Federation", color: "#3b82f6" },
+    { id: "chaos", name: "Chaos Corporation", color: "#ef4444" },
+    { id: "cult", name: "Cult of Architects", color: "#a855f7" },
+  ];
+
+  useEffect(() => {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      setLobby((prev) => ({ ...prev, connected: true, error: null }));
+    };
+
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      switch (msg.type) {
+        case "roomCreated":
+          setLobby((prev) => ({
+            ...prev,
+            roomCode: msg.code,
+            role: msg.role,
+            playersCount: msg.playersCount,
+            error: null,
+          }));
+          break;
+        case "roomJoined":
+          setLobby((prev) => ({
+            ...prev,
+            roomCode: msg.code,
+            role: msg.role,
+            playersCount: msg.playersCount,
+            opponentFaction: msg.opponentFaction,
+            error: null,
+          }));
+          break;
+        case "playerJoined":
+          setLobby((prev) => ({
+            ...prev,
+            playersCount: msg.playersCount,
+            opponentFaction: msg.opponentFaction,
+          }));
+          break;
+        case "opponentChangedFaction":
+          setLobby((prev) => ({ ...prev, opponentFaction: msg.faction }));
+          break;
+        case "playerLeft":
+          setLobby((prev) => ({
+            ...prev,
+            playersCount: msg.playersCount,
+            opponentFaction: null,
+            gameStarting: false,
+          }));
+          break;
+        case "gameStart": {
+          setLobby((prev) => ({ ...prev, gameStarting: true }));
+          gameStartedRef.current = true;
+          const myRole = msg.role as "player" | "enemy";
+          const pFaction = msg.playerFaction as FactionId;
+          const eFaction = msg.enemyFaction as FactionId;
+          setTimeout(() => {
+            onGameStart(myRole, pFaction, eFaction, ws);
+          }, 500);
+          break;
+        }
+        case "error":
+          setLobby((prev) => ({ ...prev, error: msg.message }));
+          break;
+        case "leftRoom":
+          setLobby((prev) => ({
+            ...prev,
+            roomCode: null,
+            role: null,
+            playersCount: 0,
+            opponentFaction: null,
+            gameStarting: false,
+          }));
+          break;
+      }
+    };
+
+    ws.onclose = () => {
+      setLobby((prev) => ({ ...prev, connected: false }));
+    };
+
+    ws.onerror = () => {
+      setLobby((prev) => ({ ...prev, connected: false, error: "Connection failed" }));
+    };
+
+    return () => {
+      if (gameStartedRef.current) {
+        return;
+      }
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "leaveRoom" }));
+      }
+      ws.close();
+    };
+  }, [onGameStart]);
+
+  const sendWs = (data: any) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(data));
+    }
+  };
+
+  const createRoom = () => {
+    sendWs({ type: "createRoom", faction: playerFaction });
+  };
+
+  const joinRoom = () => {
+    if (!joinCode.trim()) return;
+    sendWs({ type: "joinRoom", code: joinCode.trim(), faction: playerFaction });
+  };
+
+  const startGame = () => {
+    sendWs({ type: "startGame" });
+  };
+
+  const leaveRoom = () => {
+    sendWs({ type: "leaveRoom" });
+  };
+
+  const copyCode = () => {
+    if (lobby.roomCode) {
+      navigator.clipboard.writeText(lobby.roomCode);
+    }
+  };
+
+  const changeFaction = (id: FactionId) => {
+    setPlayerFaction(id);
+    sendWs({ type: "changeFaction", faction: id });
+  };
+
+  if (lobby.gameStarting) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6" data-testid="section-game-starting">
+        <div className="text-center">
+          <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-primary" />
+          <h2 className="text-2xl font-bold mb-2">Game Starting...</h2>
+          <p className="text-muted-foreground">Preparing battlefield</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (lobby.roomCode) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6" data-testid="section-lobby-room">
+        <div className="max-w-md w-full">
+          <div className="mb-6">
+            <Button variant="ghost" size="sm" onClick={leaveRoom} data-testid="button-leave-room">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Leave Room
+            </Button>
+          </div>
+
+          <Card className="p-6">
+            <div className="text-center mb-6">
+              <div className="flex items-center justify-center gap-2 mb-1">
+                {lobby.connected ? (
+                  <Wifi className="w-4 h-4 text-green-400" />
+                ) : (
+                  <WifiOff className="w-4 h-4 text-red-400" />
+                )}
+                <span className="text-xs text-muted-foreground uppercase tracking-wider">
+                  {lobby.role === "player" ? "Host" : "Guest"}
+                </span>
+              </div>
+              <h2 className="text-xl font-bold mb-4">Room Code</h2>
+              <div className="flex items-center justify-center gap-2 mb-4">
+                <span
+                  className="text-4xl font-mono font-bold tracking-[0.3em] text-primary"
+                  data-testid="text-room-code"
+                >
+                  {lobby.roomCode}
+                </span>
+                <Button size="icon" variant="ghost" onClick={copyCode} data-testid="button-copy-code">
+                  <Copy className="w-4 h-4" />
+                </Button>
+              </div>
+              <p className="text-sm text-muted-foreground">Share this code with your opponent</p>
+            </div>
+
+            <div className="border-t pt-4">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-sm" data-testid="text-players-count">
+                    {lobby.playersCount}/2 Players
+                  </span>
+                </div>
+                {lobby.playersCount === 2 && (
+                  <Badge variant="default" data-testid="badge-ready">Ready</Badge>
+                )}
+              </div>
+
+              <div className="space-y-2 mb-4">
+                <div className="flex items-center gap-2 p-2 rounded-md bg-muted/30">
+                  <div
+                    className="w-3 h-3 rounded-full"
+                    style={{ backgroundColor: factionList.find((f) => f.id === playerFaction)?.color }}
+                  />
+                  <span className="text-sm font-medium">You: {factionList.find((f) => f.id === playerFaction)?.name}</span>
+                </div>
+                {lobby.opponentFaction ? (
+                  <div className="flex items-center gap-2 p-2 rounded-md bg-muted/30">
+                    <div
+                      className="w-3 h-3 rounded-full"
+                      style={{ backgroundColor: factionList.find((f) => f.id === lobby.opponentFaction)?.color }}
+                    />
+                    <span className="text-sm font-medium">
+                      Opponent: {factionList.find((f) => f.id === lobby.opponentFaction)?.name}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 p-2 rounded-md bg-muted/30">
+                    <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">Waiting for opponent...</span>
+                  </div>
+                )}
+              </div>
+
+              {lobby.role === "player" && lobby.playersCount === 2 && (
+                <Button className="w-full" size="lg" onClick={startGame} data-testid="button-start-online">
+                  <Swords className="w-4 h-4 mr-2" />
+                  Start Game
+                </Button>
+              )}
+              {lobby.role === "enemy" && lobby.playersCount === 2 && (
+                <p className="text-center text-sm text-muted-foreground">Waiting for host to start...</p>
+              )}
+            </div>
+          </Card>
+
+          {lobby.error && (
+            <p className="text-sm text-destructive mt-3 text-center" data-testid="text-lobby-error">{lobby.error}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-6" data-testid="section-online-lobby">
+      <div className="max-w-md w-full">
+        <div className="mb-8">
+          <Button variant="ghost" size="sm" onClick={onBack} data-testid="button-back-from-lobby">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
           </Button>
         </div>
+
+        <div className="text-center mb-8">
+          <h1 className="text-3xl font-bold mb-2">Online Battle</h1>
+          <div className="flex items-center justify-center gap-2">
+            {lobby.connected ? (
+              <>
+                <Wifi className="w-4 h-4 text-green-400" />
+                <span className="text-sm text-green-400">Connected</span>
+              </>
+            ) : (
+              <>
+                <WifiOff className="w-4 h-4 text-red-400" />
+                <span className="text-sm text-red-400">Connecting...</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="mb-6">
+          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">Your Faction</p>
+          <div className="grid grid-cols-3 gap-2">
+            {factionList.map((f) => (
+              <div
+                key={f.id}
+                onClick={() => changeFaction(f.id)}
+                className={`p-3 rounded-md border-2 cursor-pointer text-center transition-all ${
+                  playerFaction === f.id
+                    ? "border-primary bg-primary/10"
+                    : "border-border hover-elevate"
+                }`}
+                data-testid={`button-lobby-faction-${f.id}`}
+              >
+                <div
+                  className="w-6 h-6 rounded-full mx-auto mb-1"
+                  style={{ backgroundColor: f.color }}
+                />
+                <span className="text-xs font-medium">{f.name.split(" ")[0]}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-4">
+          <Card className="p-4">
+            <h3 className="font-bold mb-3">Create Room</h3>
+            <Button
+              className="w-full"
+              onClick={createRoom}
+              disabled={!lobby.connected}
+              data-testid="button-create-room"
+            >
+              <Globe className="w-4 h-4 mr-2" />
+              Create New Room
+            </Button>
+          </Card>
+
+          <Card className="p-4">
+            <h3 className="font-bold mb-3">Join Room</h3>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Enter room code"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                maxLength={5}
+                className="font-mono tracking-widest uppercase"
+                data-testid="input-join-code"
+              />
+              <Button
+                onClick={joinRoom}
+                disabled={!lobby.connected || !joinCode.trim()}
+                data-testid="button-join-room"
+              >
+                Join
+              </Button>
+            </div>
+          </Card>
+        </div>
+
+        {lobby.error && (
+          <p className="text-sm text-destructive mt-3 text-center" data-testid="text-lobby-error">{lobby.error}</p>
+        )}
       </div>
     </div>
   );
@@ -95,11 +522,19 @@ function FactionSelect({ onSelect }: { onSelect: (player: FactionId, enemy: Fact
 function GameHUD({
   state,
   onAction,
+  isOnline,
+  localRole,
 }: {
   state: GameState | null;
   onAction: (action: string, data?: any) => void;
+  isOnline?: boolean;
+  localRole?: "player" | "enemy";
 }) {
   if (!state) return null;
+
+  const myOwner = localRole || "player";
+  const myFaction = myOwner === "player" ? state.playerFaction : state.enemyFaction;
+  const myResources = myOwner === "player" ? state.playerResources : state.enemyResources;
 
   const selectedUnits = state.entities.filter(
     (e) => e.type === "unit" && state.selectedIds.has(e.id)
@@ -108,18 +543,24 @@ function GameHUD({
     (e) => e.type === "building" && state.selectedIds.has(e.id)
   ) as Building[];
 
-  const playerFactionDef = factions[state.playerFaction];
+  const playerFactionDef = factions[myFaction];
   const selectedBuilding = selectedBuildings.length > 0 ? selectedBuildings[0] : null;
-  const hasWorkers = selectedUnits.some((u) => u.isWorker && u.owner === "player");
+  const hasWorkers = selectedUnits.some((u) => u.isWorker && u.owner === myOwner);
 
   return (
     <div className="absolute bottom-0 left-0 right-0 pointer-events-none" data-testid="section-game-hud">
       <div className="flex items-end gap-2 p-2 pointer-events-auto">
         <Card className="p-3 flex items-center gap-4" data-testid="card-resources">
+          {isOnline && (
+            <Badge variant="outline" className="text-xs mr-1">
+              <Wifi className="w-3 h-3 mr-1" />
+              Online
+            </Badge>
+          )}
           <div className="flex items-center gap-1.5">
             <Pickaxe className="w-4 h-4 text-blue-400" />
             <span className="text-sm font-mono font-bold text-blue-400" data-testid="text-minerals">
-              {Math.floor(state.playerResources.minerals)}
+              {Math.floor(myResources.minerals)}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -127,13 +568,13 @@ function GameHUD({
               <div className="w-1.5 h-1.5 rounded-full bg-purple-400" />
             </div>
             <span className="text-sm font-mono font-bold text-purple-400" data-testid="text-gellium">
-              {Math.floor(state.playerResources.gellium)}
+              {Math.floor(myResources.gellium)}
             </span>
           </div>
         </Card>
 
         <Card className="p-3 flex-1" data-testid="card-selection-info">
-          {selectedBuilding && selectedBuilding.owner === "player" && selectedBuilding.built ? (
+          {selectedBuilding && selectedBuilding.owner === myOwner && selectedBuilding.built ? (
             <div>
               <div className="flex items-center gap-2 mb-2 flex-wrap">
                 <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -150,8 +591,8 @@ function GameHUD({
                   const unitDef = playerFactionDef.units[unitType];
                   if (!unitDef) return null;
                   const canAfford =
-                    state.playerResources.minerals >= unitDef.cost.minerals &&
-                    state.playerResources.gellium >= unitDef.cost.gellium;
+                    myResources.minerals >= unitDef.cost.minerals &&
+                    myResources.gellium >= unitDef.cost.gellium;
                   return (
                     <Button
                       key={unitType}
@@ -197,8 +638,8 @@ function GameHUD({
             {Object.entries(playerFactionDef.buildings).map(([key, bDef]) => {
               if (key === "base") return null;
               const canAfford =
-                state.playerResources.minerals >= bDef.cost.minerals &&
-                state.playerResources.gellium >= bDef.cost.gellium;
+                myResources.minerals >= bDef.cost.minerals &&
+                myResources.gellium >= bDef.cost.gellium;
               return (
                 <Button
                   key={key}
@@ -226,10 +667,16 @@ function GameCanvas({
   playerFaction,
   enemyFaction,
   onBack,
+  isOnline,
+  localRole,
+  ws,
 }: {
   playerFaction: FactionId;
   enemyFaction: FactionId;
   onBack: () => void;
+  isOnline?: boolean;
+  localRole?: "player" | "enemy";
+  ws?: WebSocket | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<Renderer3D | null>(null);
@@ -249,12 +696,31 @@ function GameCanvas({
   });
   const attackMoveRef = useRef(false);
   const [, navigate] = useLocation();
+  const [disconnected, setDisconnected] = useState(false);
+  const myOwner = localRole || "player";
+  const myFaction = myOwner === "player" ? playerFaction : enemyFaction;
+
+  const sendNetworkAction = useCallback(
+    (action: NetworkAction) => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "gameAction", action }));
+      }
+    },
+    [ws]
+  );
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const state = createInitialState(playerFaction, enemyFaction);
+    state.multiplayer = !!isOnline;
+    state.localRole = localRole || "player";
+
+    if (localRole === "enemy") {
+      state.camera = { x: state.mapWidth - 300, y: 300, zoom: 1 };
+    }
+
     resetAI();
     stateRef.current = state;
     setHudState({ ...state });
@@ -262,7 +728,29 @@ function GameCanvas({
     const renderer3d = new Renderer3D(container);
     rendererRef.current = renderer3d;
 
-    renderer3d.setCameraTarget(200, state.mapHeight - 200);
+    if (localRole === "enemy") {
+      renderer3d.setCameraTarget(state.mapWidth - 200, 200);
+    } else {
+      renderer3d.setCameraTarget(200, state.mapHeight - 200);
+    }
+
+    let wsHandler: ((event: MessageEvent) => void) | null = null;
+    if (isOnline && ws) {
+      wsHandler = (event: MessageEvent) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "remoteAction") {
+          const remoteOwner = msg.senderRole as "player" | "enemy";
+          const action = msg.action as NetworkAction;
+          const currentState = stateRef.current;
+          if (currentState) {
+            dispatchRemote(currentState, action, remoteOwner);
+          }
+        } else if (msg.type === "playerLeft") {
+          setDisconnected(true);
+        }
+      };
+      ws.addEventListener("message", wsHandler);
+    }
 
     let animId: number;
     let lastTime = performance.now();
@@ -310,7 +798,7 @@ function GameCanvas({
         state.buildPreviewX = mouseRef.current.worldX;
         state.buildPreviewY = mouseRef.current.worldY;
         let blocked = false;
-        const bDef = factions[state.playerFaction].buildings[state.buildMode];
+        const bDef = factions[myFaction].buildings[state.buildMode];
         if (bDef) {
           for (const e of state.entities) {
             if (e.type === "resource") continue;
@@ -328,8 +816,6 @@ function GameCanvas({
       update(state, dt);
 
       renderer3d.render(state, mouseRef.current.worldX, mouseRef.current.worldY);
-
-      
 
       hudUpdateTimer += dt;
       if (hudUpdateTimer > 200) {
@@ -374,7 +860,14 @@ function GameCanvas({
         if (!world) return;
 
         if (attackMoveRef.current) {
+          const selectedIds = Array.from(state.selectedIds).filter((id) => {
+            const ent = state.entities.find((e) => e.id === id);
+            return ent && ent.type === "unit" && (ent as Unit).owner === myOwner;
+          });
           dispatch(state, { type: "ATTACK_MOVE", x: world.x, y: world.y });
+          if (isOnline) {
+            sendNetworkAction({ type: "ATTACK_MOVE", x: world.x, y: world.y, unitIds: selectedIds });
+          }
           attackMoveRef.current = false;
           return;
         }
@@ -382,7 +875,7 @@ function GameCanvas({
         const clickedEnemy = state.entities.find((ent) => {
           if (ent.type === "resource") return false;
           const u = ent as Unit | Building;
-          if (u.owner === "player") return false;
+          if (u.owner === myOwner) return false;
           if (u.owner === "neutral") return false;
           const dx = u.x - world.x;
           const dy = u.y - world.y;
@@ -390,13 +883,18 @@ function GameCanvas({
         });
 
         if (clickedEnemy) {
+          const selectedIds: number[] = [];
           for (const id of Array.from(state.selectedIds)) {
             const ent = state.entities.find((e) => e.id === id);
             if (!ent || ent.type !== "unit") continue;
             const unit = ent as Unit;
-            if (unit.owner !== "player") continue;
+            if (unit.owner !== myOwner) continue;
             unit.targetEntity = clickedEnemy.id;
             unit.state = "attacking";
+            selectedIds.push(id);
+          }
+          if (isOnline && selectedIds.length > 0) {
+            sendNetworkAction({ type: "ATTACK_TARGET", targetId: clickedEnemy.id, unitIds: selectedIds });
           }
         } else {
           const clickedResource = state.entities.find((ent) => {
@@ -407,16 +905,28 @@ function GameCanvas({
           });
 
           if (clickedResource) {
+            const workerIds: number[] = [];
             for (const id of Array.from(state.selectedIds)) {
               const ent = state.entities.find((e) => e.id === id);
               if (!ent || ent.type !== "unit") continue;
               const unit = ent as Unit;
-              if (unit.owner !== "player" || !unit.isWorker) continue;
+              if (unit.owner !== myOwner || !unit.isWorker) continue;
               unit.gatherTarget = clickedResource.id;
               unit.state = "gathering";
+              workerIds.push(id);
+            }
+            if (isOnline && workerIds.length > 0) {
+              sendNetworkAction({ type: "GATHER", unitIds: workerIds, resourceId: clickedResource.id });
             }
           } else {
+            const selectedIds = Array.from(state.selectedIds).filter((id) => {
+              const ent = state.entities.find((e) => e.id === id);
+              return ent && ent.type === "unit" && (ent as Unit).owner === myOwner;
+            });
             dispatch(state, { type: "MOVE", x: world.x, y: world.y });
+            if (isOnline && selectedIds.length > 0) {
+              sendNetworkAction({ type: "MOVE", x: world.x, y: world.y, unitIds: selectedIds });
+            }
           }
         }
         return;
@@ -428,7 +938,11 @@ function GameCanvas({
 
         if (state.buildMode) {
           if (state.buildValid) {
-            dispatch(state, { type: "PLACE_BUILDING", buildingType: state.buildMode, x: world.x, y: world.y });
+            const buildingType = state.buildMode;
+            dispatch(state, { type: "PLACE_BUILDING", buildingType, x: world.x, y: world.y });
+            if (isOnline) {
+              sendNetworkAction({ type: "PLACE_BUILDING", buildingType, x: world.x, y: world.y });
+            }
           }
           return;
         }
@@ -507,7 +1021,7 @@ function GameCanvas({
               .filter((ent) => {
                 if (ent.type !== "unit") return false;
                 const u = ent as Unit;
-                if (u.owner !== "player") return false;
+                if (u.owner !== myOwner) return false;
                 return u.x >= minX && u.x <= maxX && u.y >= minY && u.y <= maxY;
               })
               .map((e) => e.id);
@@ -546,7 +1060,17 @@ function GameCanvas({
       }
 
       if (e.key === "g" || e.key === "G") {
+        const workers = state.entities.filter(
+          (e) => e.type === "unit" && (e as Unit).isWorker && state.selectedIds.has(e.id) && (e as Unit).owner === myOwner
+        ) as Unit[];
         sendWorkersToGather(state);
+        if (isOnline && workers.length > 0) {
+          for (const w of workers) {
+            if (w.gatherTarget) {
+              sendNetworkAction({ type: "GATHER", unitIds: [w.id], resourceId: w.gatherTarget });
+            }
+          }
+        }
       }
 
       if (e.key === "q" || e.key === "Q") {
@@ -583,9 +1107,12 @@ function GameCanvas({
       canvas.removeEventListener("contextmenu", handleContextMenu);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
+      if (wsHandler && ws) {
+        ws.removeEventListener("message", wsHandler);
+      }
       renderer3d.dispose();
     };
-  }, [playerFaction, enemyFaction, onBack]);
+  }, [playerFaction, enemyFaction, onBack, isOnline, localRole, ws, myOwner, myFaction, sendNetworkAction]);
 
   const handleHudAction = useCallback((action: string, data?: any) => {
     const state = stateRef.current;
@@ -594,18 +1121,32 @@ function GameCanvas({
     switch (action) {
       case "buildUnit":
         dispatch(state, { type: "BUILD_UNIT", buildingId: data.buildingId, unitType: data.unitType });
+        if (isOnline) {
+          sendNetworkAction({ type: "BUILD_UNIT", buildingId: data.buildingId, unitType: data.unitType });
+        }
         break;
       case "enterBuildMode":
         dispatch(state, { type: "ENTER_BUILD_MODE", buildingType: data });
         break;
-      case "gather":
+      case "gather": {
+        const workers = state.entities.filter(
+          (e) => e.type === "unit" && (e as Unit).isWorker && state.selectedIds.has(e.id) && (e as Unit).owner === myOwner
+        ) as Unit[];
         sendWorkersToGather(state);
+        if (isOnline && workers.length > 0) {
+          for (const w of workers) {
+            if (w.gatherTarget) {
+              sendNetworkAction({ type: "GATHER", unitIds: [w.id], resourceId: w.gatherTarget });
+            }
+          }
+        }
         break;
+      }
       case "attackMove":
         attackMoveRef.current = true;
         break;
     }
-  }, []);
+  }, [isOnline, myOwner, sendNetworkAction]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden" data-testid="section-game-canvas">
@@ -623,64 +1164,137 @@ function GameCanvas({
         )}
         {attackMoveRef.current && (
           <Badge variant="destructive" className="text-xs">
-            Attack Move (click target)
+            Attack Move (RMB to target)
           </Badge>
         )}
       </div>
 
-      <div className="absolute top-2 right-2 z-10">
-        <Card className="p-2">
-          <p className="text-xs text-muted-foreground leading-tight">
-            LMB: Select | RMB: Move/Attack | Wheel: Zoom<br />
-            Middle: Pan | Q/E: Rotate | A: Attack-Move | G: Gather
-          </p>
-        </Card>
-      </div>
-
-      <GameHUD state={hudState} onAction={handleHudAction} />
-
-      {hudState?.gameOver && (
-        <div
-          className="absolute inset-0 flex flex-col items-center justify-center z-30 cursor-pointer"
-          style={{ backgroundColor: "rgba(0,0,0,0.6)" }}
-          onClick={onBack}
-          data-testid="overlay-game-over"
-        >
-          <h1
-            className="text-6xl font-bold mb-4"
-            style={{ color: hudState.winner === "player" ? "#22c55e" : "#ef4444" }}
-          >
-            {hudState.winner === "player" ? "VICTORY" : "DEFEAT"}
-          </h1>
-          <p className="text-lg text-muted-foreground">Click anywhere to continue</p>
+      {disconnected && (
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20">
+          <Card className="p-6 text-center">
+            <WifiOff className="w-10 h-10 mx-auto mb-3 text-destructive" />
+            <h3 className="text-lg font-bold mb-2">Opponent Disconnected</h3>
+            <p className="text-sm text-muted-foreground mb-4">Your opponent has left the game</p>
+            <Button onClick={onBack} data-testid="button-exit-disconnect">Exit</Button>
+          </Card>
         </div>
       )}
+
+      {hudState?.gameOver && (
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20">
+          <Card className="p-8 text-center min-w-[300px]">
+            <h2 className="text-3xl font-bold mb-2">
+              {hudState.winner === myOwner ? "VICTORY" : "DEFEAT"}
+            </h2>
+            <p className="text-muted-foreground mb-4">
+              {hudState.winner === myOwner
+                ? "You destroyed the enemy base!"
+                : "Your base was destroyed!"}
+            </p>
+            <Button onClick={onBack} data-testid="button-game-over-exit">
+              Return to Menu
+            </Button>
+          </Card>
+        </div>
+      )}
+
+      <GameHUD state={hudState} onAction={handleHudAction} isOnline={isOnline} localRole={localRole} />
     </div>
   );
 }
 
 export default function GamePage() {
-  const [gameStarted, setGameStarted] = useState(false);
-  const [playerFaction, setPlayerFaction] = useState<FactionId>("federation");
-  const [enemyFaction, setEnemyFaction] = useState<FactionId>("chaos");
+  const [mode, setMode] = useState<GameMode>("select");
+  const [factions_, setFactions] = useState<{ player: FactionId; enemy: FactionId } | null>(null);
+  const [onlineConfig, setOnlineConfig] = useState<{
+    role: "player" | "enemy";
+    playerFaction: FactionId;
+    enemyFaction: FactionId;
+    ws: WebSocket;
+  } | null>(null);
 
-  if (!gameStarted) {
+  const handleModeSelect = (selected: "singleplayer" | "lobby") => {
+    setMode(selected === "singleplayer" ? "singleplayer" : "lobby");
+  };
+
+  const handleFactionSelect = (player: FactionId, enemy: FactionId) => {
+    setFactions({ player, enemy });
+  };
+
+  const handleOnlineStart = useCallback(
+    (role: "player" | "enemy", playerFaction: FactionId, enemyFaction: FactionId, ws: WebSocket) => {
+      setOnlineConfig({ role, playerFaction, enemyFaction, ws });
+      setMode("online");
+    },
+    []
+  );
+
+  const handleBack = useCallback(() => {
+    if (onlineConfig?.ws) {
+      try {
+        if (onlineConfig.ws.readyState === WebSocket.OPEN) {
+          onlineConfig.ws.send(JSON.stringify({ type: "leaveRoom" }));
+        }
+        onlineConfig.ws.close();
+      } catch {}
+    }
+    setMode("select");
+    setFactions(null);
+    setOnlineConfig(null);
+  }, [onlineConfig]);
+
+  if (mode === "select") {
+    return <ModeSelect onMode={handleModeSelect} />;
+  }
+
+  if (mode === "singleplayer") {
+    if (!factions_) {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-6" data-testid="section-faction-select">
+          <div className="max-w-2xl w-full">
+            <div className="mb-8">
+              <Button variant="ghost" size="sm" onClick={handleBack} data-testid="button-back-to-mode">
+                <ArrowLeft className="w-4 h-4 mr-2" />
+                Back
+              </Button>
+            </div>
+            <div className="text-center mb-10">
+              <h1 className="text-4xl md:text-5xl font-bold mb-2">
+                <span className="text-foreground">STAR</span>
+                <span className="text-primary">LEGION</span>
+              </h1>
+            </div>
+            <FactionSelect onSelect={handleFactionSelect} />
+          </div>
+        </div>
+      );
+    }
+
     return (
-      <FactionSelect
-        onSelect={(player, enemy) => {
-          setPlayerFaction(player);
-          setEnemyFaction(enemy);
-          setGameStarted(true);
-        }}
+      <GameCanvas
+        playerFaction={factions_.player}
+        enemyFaction={factions_.enemy}
+        onBack={handleBack}
       />
     );
   }
 
-  return (
-    <GameCanvas
-      playerFaction={playerFaction}
-      enemyFaction={enemyFaction}
-      onBack={() => setGameStarted(false)}
-    />
-  );
+  if (mode === "lobby") {
+    return <OnlineLobby onGameStart={handleOnlineStart} onBack={() => setMode("select")} />;
+  }
+
+  if (mode === "online" && onlineConfig) {
+    return (
+      <GameCanvas
+        playerFaction={onlineConfig.playerFaction}
+        enemyFaction={onlineConfig.enemyFaction}
+        onBack={handleBack}
+        isOnline
+        localRole={onlineConfig.role}
+        ws={onlineConfig.ws}
+      />
+    );
+  }
+
+  return null;
 }

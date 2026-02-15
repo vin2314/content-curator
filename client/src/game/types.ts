@@ -116,6 +116,8 @@ export interface GameState {
   buildValid: boolean;
   buildPreviewX: number;
   buildPreviewY: number;
+  multiplayer: boolean;
+  localRole: "player" | "enemy";
 }
 
 export type GameAction =
@@ -126,3 +128,11 @@ export type GameAction =
   | { type: "PLACE_BUILDING"; buildingType: string; x: number; y: number }
   | { type: "ENTER_BUILD_MODE"; buildingType: string }
   | { type: "CANCEL_BUILD_MODE" };
+
+export type NetworkAction =
+  | { type: "MOVE"; x: number; y: number; unitIds: number[] }
+  | { type: "ATTACK_MOVE"; x: number; y: number; unitIds: number[] }
+  | { type: "ATTACK_TARGET"; targetId: number; unitIds: number[] }
+  | { type: "GATHER"; unitIds: number[]; resourceId: number }
+  | { type: "BUILD_UNIT"; buildingId: number; unitType: string }
+  | { type: "PLACE_BUILDING"; buildingType: string; x: number; y: number };
