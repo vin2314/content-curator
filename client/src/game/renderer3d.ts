@@ -90,13 +90,13 @@ export class Renderer3D {
   }
 
   private setupLighting() {
-    const ambient = new THREE.AmbientLight(0x334466, 2.5);
+    const ambient = new THREE.AmbientLight(0x556688, 3.0);
     this.scene.add(ambient);
 
-    const hemiLight = new THREE.HemisphereLight(0x4466cc, 0x1a1133, 1.2);
+    const hemiLight = new THREE.HemisphereLight(0x6688cc, 0x221144, 1.8);
     this.scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xaabbee, 2.5);
+    const dirLight = new THREE.DirectionalLight(0xbbccff, 3.5);
     dirLight.position.set(600, 800, -400);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.width = 2048;
@@ -107,13 +107,14 @@ export class Renderer3D {
     dirLight.shadow.camera.bottom = -1000;
     dirLight.shadow.camera.near = 1;
     dirLight.shadow.camera.far = 3000;
+    dirLight.shadow.bias = -0.001;
     this.scene.add(dirLight);
 
-    const rimLight = new THREE.DirectionalLight(0x6688ff, 0.8);
+    const rimLight = new THREE.DirectionalLight(0x6688ff, 1.2);
     rimLight.position.set(-400, 300, 600);
     this.scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0x553388, 0.6);
+    const fillLight = new THREE.DirectionalLight(0x775599, 1.0);
     fillLight.position.set(0, 400, 800);
     this.scene.add(fillLight);
   }
@@ -260,37 +261,52 @@ export class Renderer3D {
       const ny = normalAttr.getY(i);
       const steepness = 1 - Math.abs(ny);
 
-      let r, g, b;
-      if (h < -2) {
-        r = 0.03; g = 0.06; b = 0.12;
-      } else if (h < 5) {
-        const t = (h + 2) / 7;
-        r = 0.04 + t * 0.02; g = 0.07 + t * 0.03; b = 0.14 + t * 0.02;
-      } else if (h < 20) {
-        const t = (h - 5) / 15;
-        r = 0.06 + t * 0.04; g = 0.10 + t * 0.02; b = 0.16 + t * 0.06;
+      let r: number, g: number, b: number;
+      if (h < -4) {
+        r = 0.02; g = 0.04; b = 0.10;
+      } else if (h < 0) {
+        const t = (h + 4) / 4;
+        r = 0.02 + t * 0.04; g = 0.04 + t * 0.06; b = 0.10 + t * 0.08;
+      } else if (h < 8) {
+        const t = h / 8;
+        r = 0.06 + t * 0.06; g = 0.10 + t * 0.10; b = 0.18 + t * 0.08;
+      } else if (h < 18) {
+        const t = (h - 8) / 10;
+        r = 0.12 + t * 0.08; g = 0.20 + t * 0.05; b = 0.26 + t * 0.10;
+      } else if (h < 30) {
+        const t = (h - 18) / 12;
+        r = 0.20 + t * 0.10; g = 0.25 + t * 0.06; b = 0.36 + t * 0.12;
       } else {
-        const t = Math.min((h - 20) / 25, 1);
-        r = 0.10 + t * 0.06; g = 0.12 + t * 0.04; b = 0.22 + t * 0.10;
+        const t = Math.min((h - 30) / 15, 1);
+        r = 0.30 + t * 0.12; g = 0.31 + t * 0.08; b = 0.48 + t * 0.15;
       }
 
-      if (steepness > 0.3) {
-        const cliffT = Math.min((steepness - 0.3) * 3, 1);
-        r = r * (1 - cliffT) + 0.08 * cliffT;
-        g = g * (1 - cliffT) + 0.06 * cliffT;
-        b = b * (1 - cliffT) + 0.10 * cliffT;
+      if (steepness > 0.25) {
+        const cliffT = Math.min((steepness - 0.25) * 2.5, 1);
+        r = r * (1 - cliffT) + 0.18 * cliffT;
+        g = g * (1 - cliffT) + 0.12 * cliffT;
+        b = b * (1 - cliffT) + 0.14 * cliffT;
+      }
+
+      const contourInterval = 8;
+      const contourThickness = 0.4;
+      const hmod = h % contourInterval;
+      const nearContour = Math.abs(hmod) < contourThickness || Math.abs(hmod - contourInterval) < contourThickness;
+      if (nearContour && h > 1) {
+        r = r * 0.5 + 0.12;
+        g = g * 0.5 + 0.20;
+        b = b * 0.5 + 0.35;
       }
 
       colorAttr.setXYZ(i, r, g, b);
     }
     geo.setAttribute("color", colorAttr);
 
-    this.groundTexture = this.generateGroundTexture();
     const mat = new THREE.MeshStandardMaterial({
-      map: this.groundTexture,
       vertexColors: true,
-      roughness: 0.8,
-      metalness: 0.15,
+      roughness: 0.75,
+      metalness: 0.2,
+      flatShading: false,
     });
     const plane = new THREE.Mesh(geo, mat);
     plane.rotation.x = -Math.PI / 2;
@@ -298,6 +314,8 @@ export class Renderer3D {
     plane.receiveShadow = true;
     plane.name = "ground";
     this.scene.add(plane);
+
+    this.createTerrainGridOverlay();
 
     const borderGeo = new THREE.EdgesGeometry(
       new THREE.BoxGeometry(this.mapWidth, 4, this.mapHeight)
@@ -307,57 +325,52 @@ export class Renderer3D {
     border.position.set(this.mapWidth / 2, 2, this.mapHeight / 2);
     this.scene.add(border);
 
-    const edgeGlowMat = new THREE.MeshBasicMaterial({
-      color: 0x3b82f6,
-      transparent: true,
-      opacity: 0.15,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const edgeSize = 30;
-    const edges = [
-      { w: this.mapWidth, h: edgeSize, x: this.mapWidth / 2, z: 0 },
-      { w: this.mapWidth, h: edgeSize, x: this.mapWidth / 2, z: this.mapHeight },
-      { w: edgeSize, h: this.mapHeight, x: 0, z: this.mapHeight / 2 },
-      { w: edgeSize, h: this.mapHeight, x: this.mapWidth, z: this.mapHeight / 2 },
-    ];
-    for (const e of edges) {
-      const edgeGeo = new THREE.PlaneGeometry(e.w, e.h);
-      const edgeMesh = new THREE.Mesh(edgeGeo, edgeGlowMat);
-      edgeMesh.rotation.x = -Math.PI / 2;
-      edgeMesh.position.set(e.x, 0.3, e.z);
-      this.scene.add(edgeMesh);
-    }
-
     return plane;
   }
 
-  private createGrid(): THREE.Group {
-    const group = new THREE.Group();
+  private createTerrainGridOverlay() {
+    if (!this.heightMap) return;
+    const gridGroup = new THREE.Group();
     const spacing = 100;
-    const mat = new THREE.LineBasicMaterial({
-      color: 0x3b82f6,
+    const gridMat = new THREE.LineBasicMaterial({
+      color: 0x4488cc,
       opacity: 0.12,
       transparent: true,
+      depthWrite: false,
     });
-    const matMajor = new THREE.LineBasicMaterial({
-      color: 0x6d9fff,
-      opacity: 0.2,
+    const majorMat = new THREE.LineBasicMaterial({
+      color: 0x5599dd,
+      opacity: 0.22,
       transparent: true,
+      depthWrite: false,
     });
+    const stepsPerLine = 40;
 
     for (let x = 0; x <= this.mapWidth; x += spacing) {
-      const pts = [new THREE.Vector3(x, 0.15, 0), new THREE.Vector3(x, 0.15, this.mapHeight)];
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= stepsPerLine; i++) {
+        const z = (i / stepsPerLine) * this.mapHeight;
+        const h = this.heightMap.getHeight(x, z);
+        pts.push(new THREE.Vector3(x, h + 0.3, z));
+      }
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      group.add(new THREE.Line(geo, x % 400 === 0 ? matMajor : mat));
+      gridGroup.add(new THREE.Line(geo, x % 400 === 0 ? majorMat : gridMat));
     }
     for (let z = 0; z <= this.mapHeight; z += spacing) {
-      const pts = [new THREE.Vector3(0, 0.15, z), new THREE.Vector3(this.mapWidth, 0.15, z)];
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= stepsPerLine; i++) {
+        const x = (i / stepsPerLine) * this.mapWidth;
+        const h = this.heightMap.getHeight(x, z);
+        pts.push(new THREE.Vector3(x, h + 0.3, z));
+      }
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      group.add(new THREE.Line(geo, z % 400 === 0 ? matMajor : mat));
+      gridGroup.add(new THREE.Line(geo, z % 400 === 0 ? majorMat : gridMat));
     }
-    this.scene.add(group);
-    return group;
+    this.scene.add(gridGroup);
+  }
+
+  private createGrid(): THREE.Group {
+    return new THREE.Group();
   }
 
   private createStarField() {
