@@ -52,13 +52,13 @@ export class Renderer3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x060c1a);
-    this.scene.fog = new THREE.FogExp2(0x060c1a, 0.00025);
+    this.scene.fog = new THREE.FogExp2(0x060c1a, 0.00015);
 
     this.camera = new THREE.PerspectiveCamera(
       50,
       container.clientWidth / container.clientHeight,
       1,
-      5000
+      8000
     );
     this.cameraTarget = new THREE.Vector3(200, 0, 200);
     this.updateCameraPosition();
@@ -240,7 +240,7 @@ export class Renderer3D {
 
   private createGround(): THREE.Mesh {
     this.heightMap = getSharedHeightMap(this.mapWidth, this.mapHeight);
-    const segX = 200;
+    const segX = 300;
     const segZ = Math.round(segX * (this.mapHeight / this.mapWidth));
     const geo = new THREE.PlaneGeometry(this.mapWidth, this.mapHeight, segX, segZ);
     const posAttr = geo.attributes.position;
@@ -262,40 +262,44 @@ export class Renderer3D {
       const steepness = 1 - Math.abs(ny);
 
       let r: number, g: number, b: number;
-      if (h < -4) {
-        r = 0.02; g = 0.04; b = 0.10;
-      } else if (h < 0) {
-        const t = (h + 4) / 4;
-        r = 0.02 + t * 0.04; g = 0.04 + t * 0.06; b = 0.10 + t * 0.08;
-      } else if (h < 8) {
-        const t = h / 8;
-        r = 0.06 + t * 0.06; g = 0.10 + t * 0.10; b = 0.18 + t * 0.08;
-      } else if (h < 18) {
-        const t = (h - 8) / 10;
-        r = 0.12 + t * 0.08; g = 0.20 + t * 0.05; b = 0.26 + t * 0.10;
-      } else if (h < 30) {
-        const t = (h - 18) / 12;
-        r = 0.20 + t * 0.10; g = 0.25 + t * 0.06; b = 0.36 + t * 0.12;
+
+      if (h < -20) {
+        r = 0.01; g = 0.02; b = 0.08;
+      } else if (h < -5) {
+        const t = (h + 20) / 15;
+        r = 0.01 + t * 0.03; g = 0.02 + t * 0.05; b = 0.08 + t * 0.07;
+      } else if (h < 10) {
+        const t = (h + 5) / 15;
+        r = 0.04 + t * 0.05; g = 0.07 + t * 0.08; b = 0.15 + t * 0.08;
+      } else if (h < 40) {
+        const t = (h - 10) / 30;
+        r = 0.09 + t * 0.07; g = 0.15 + t * 0.08; b = 0.23 + t * 0.10;
+      } else if (h < 80) {
+        const t = (h - 40) / 40;
+        r = 0.16 + t * 0.10; g = 0.23 + t * 0.06; b = 0.33 + t * 0.12;
+      } else if (h < 120) {
+        const t = (h - 80) / 40;
+        r = 0.26 + t * 0.12; g = 0.29 + t * 0.08; b = 0.45 + t * 0.10;
       } else {
-        const t = Math.min((h - 30) / 15, 1);
-        r = 0.30 + t * 0.12; g = 0.31 + t * 0.08; b = 0.48 + t * 0.15;
+        const t = Math.min((h - 120) / 60, 1);
+        r = 0.38 + t * 0.15; g = 0.37 + t * 0.12; b = 0.55 + t * 0.15;
       }
 
-      if (steepness > 0.25) {
-        const cliffT = Math.min((steepness - 0.25) * 2.5, 1);
-        r = r * (1 - cliffT) + 0.18 * cliffT;
-        g = g * (1 - cliffT) + 0.12 * cliffT;
-        b = b * (1 - cliffT) + 0.14 * cliffT;
+      if (steepness > 0.3) {
+        const cliffT = Math.min((steepness - 0.3) * 2.0, 1);
+        r = r * (1 - cliffT) + 0.22 * cliffT;
+        g = g * (1 - cliffT) + 0.15 * cliffT;
+        b = b * (1 - cliffT) + 0.12 * cliffT;
       }
 
-      const contourInterval = 8;
-      const contourThickness = 0.4;
-      const hmod = h % contourInterval;
-      const nearContour = Math.abs(hmod) < contourThickness || Math.abs(hmod - contourInterval) < contourThickness;
-      if (nearContour && h > 1) {
-        r = r * 0.5 + 0.12;
-        g = g * 0.5 + 0.20;
-        b = b * 0.5 + 0.35;
+      const contourInterval = 25;
+      const contourThickness = 0.8;
+      const hmod = ((h % contourInterval) + contourInterval) % contourInterval;
+      const nearContour = hmod < contourThickness || (contourInterval - hmod) < contourThickness;
+      if (nearContour && h > 5) {
+        r = r * 0.4 + 0.15;
+        g = g * 0.4 + 0.25;
+        b = b * 0.4 + 0.40;
       }
 
       colorAttr.setXYZ(i, r, g, b);
@@ -304,8 +308,8 @@ export class Renderer3D {
 
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.75,
-      metalness: 0.2,
+      roughness: 0.7,
+      metalness: 0.15,
       flatShading: false,
     });
     const plane = new THREE.Mesh(geo, mat);
@@ -316,14 +320,6 @@ export class Renderer3D {
     this.scene.add(plane);
 
     this.createTerrainGridOverlay();
-
-    const borderGeo = new THREE.EdgesGeometry(
-      new THREE.BoxGeometry(this.mapWidth, 4, this.mapHeight)
-    );
-    const borderMat = new THREE.LineBasicMaterial({ color: 0x3b82f6, opacity: 0.6, transparent: true });
-    const border = new THREE.LineSegments(borderGeo, borderMat);
-    border.position.set(this.mapWidth / 2, 2, this.mapHeight / 2);
-    this.scene.add(border);
 
     return plane;
   }
@@ -558,8 +554,10 @@ export class Renderer3D {
   }
 
   private updateCameraPosition() {
+    const terrainY = this.getTerrainHeight(this.cameraTarget.x, this.cameraTarget.z);
+    this.cameraTarget.y = terrainY;
     const x = this.cameraTarget.x + this.cameraDistance * Math.cos(this.cameraAngle) * Math.cos(this.cameraPhi);
-    const y = this.cameraTarget.y + this.cameraDistance * Math.sin(this.cameraAngle);
+    const y = terrainY + this.cameraDistance * Math.sin(this.cameraAngle);
     const z = this.cameraTarget.z + this.cameraDistance * Math.cos(this.cameraAngle) * Math.sin(this.cameraPhi);
     this.camera.position.set(x, y, z);
     this.camera.lookAt(this.cameraTarget);
@@ -583,7 +581,7 @@ export class Renderer3D {
 
   zoomCamera(delta: number) {
     this.cameraDistance *= delta > 0 ? 1.08 : 0.92;
-    this.cameraDistance = Math.max(100, Math.min(900, this.cameraDistance));
+    this.cameraDistance = Math.max(150, Math.min(1200, this.cameraDistance));
     this.updateCameraPosition();
   }
 
