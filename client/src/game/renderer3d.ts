@@ -642,203 +642,610 @@ export class Renderer3D {
 
   private createUnitMesh(group: THREE.Group, unit: Unit) {
     const color = hexToColor(unit.color);
-    const emissiveColor = color.clone().multiplyScalar(0.3);
-    const scale = unit.size / 10;
+    const s = unit.size / 10;
+    const metalMat = (c: THREE.Color, emit = 0.2) => new THREE.MeshStandardMaterial({
+      color: c, emissive: c.clone().multiplyScalar(0.3), emissiveIntensity: emit,
+      roughness: 0.3, metalness: 0.8,
+    });
+    const glowMat = (c: THREE.Color, intensity = 0.8) => new THREE.MeshStandardMaterial({
+      color: c, emissive: c, emissiveIntensity: intensity,
+      roughness: 0.1, metalness: 0.2,
+    });
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x333340, roughness: 0.4, metalness: 0.9 });
+    const jointMat = new THREE.MeshStandardMaterial({ color: 0x555566, roughness: 0.5, metalness: 0.8 });
 
-    if (unit.isWorker) {
-      const bodyGeo = new THREE.BoxGeometry(8 * scale, 10 * scale, 8 * scale);
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: emissiveColor,
-        emissiveIntensity: 0.3,
-        roughness: 0.5,
-        metalness: 0.6,
-      });
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
-      body.position.y = 5 * scale;
-      body.castShadow = true;
-      group.add(body);
-
-      const antennaGeo = new THREE.CylinderGeometry(0.5, 0.5, 6 * scale, 4);
-      const antennaMat = new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.8 });
-      const antenna = new THREE.Mesh(antennaGeo, antennaMat);
-      antenna.position.y = 13 * scale;
-      group.add(antenna);
-
-      const tipGeo = new THREE.SphereGeometry(1.5, 8, 8);
-      const tipMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.8 });
-      const tip = new THREE.Mesh(tipGeo, tipMat);
-      tip.position.y = 16 * scale;
-      group.add(tip);
-    } else if (unit.unitType === "heavy") {
-      const hullGeo = new THREE.BoxGeometry(16 * scale, 8 * scale, 20 * scale);
-      const hullMat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: emissiveColor,
-        emissiveIntensity: 0.2,
-        roughness: 0.3,
-        metalness: 0.8,
-      });
-      const hull = new THREE.Mesh(hullGeo, hullMat);
-      hull.position.y = 4 * scale;
-      hull.castShadow = true;
-      group.add(hull);
-
-      const turretGeo = new THREE.CylinderGeometry(5 * scale, 6 * scale, 5 * scale, 8);
-      const turretMat = new THREE.MeshStandardMaterial({
-        color: color.clone().multiplyScalar(0.8),
-        roughness: 0.3,
-        metalness: 0.9,
-      });
-      const turret = new THREE.Mesh(turretGeo, turretMat);
-      turret.position.y = 10 * scale;
-      turret.castShadow = true;
-      group.add(turret);
-
-      const barrelGeo = new THREE.CylinderGeometry(1 * scale, 1.5 * scale, 14 * scale, 6);
-      const barrelMat = new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.9 });
-      const barrel = new THREE.Mesh(barrelGeo, barrelMat);
-      barrel.position.y = 10 * scale;
-      barrel.position.z = 8 * scale;
-      barrel.rotation.x = Math.PI / 2;
-      group.add(barrel);
+    if (unit.faction === "federation") {
+      if (unit.isWorker) {
+        this.buildFedWorker(group, color, s, metalMat, glowMat, darkMetal, jointMat);
+      } else if (unit.unitType === "heavy") {
+        this.buildFedHeavy(group, color, s, metalMat, glowMat, darkMetal);
+      } else {
+        this.buildFedSoldier(group, color, s, metalMat, glowMat, darkMetal, jointMat);
+      }
+    } else if (unit.faction === "chaos") {
+      if (unit.isWorker) {
+        this.buildChaosWorker(group, color, s, metalMat, glowMat, darkMetal);
+      } else if (unit.unitType === "heavy") {
+        this.buildChaosHeavy(group, color, s, metalMat, glowMat, darkMetal);
+      } else {
+        this.buildChaosSoldier(group, color, s, metalMat, glowMat, darkMetal, jointMat);
+      }
     } else {
-      const bodyGeo = new THREE.CylinderGeometry(4 * scale, 5 * scale, 14 * scale, 8);
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: emissiveColor,
-        emissiveIntensity: 0.3,
-        roughness: 0.4,
-        metalness: 0.7,
-      });
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
-      body.position.y = 7 * scale;
-      body.castShadow = true;
-      group.add(body);
-
-      const headGeo = new THREE.SphereGeometry(3.5 * scale, 8, 8);
-      const headMat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.2,
-        roughness: 0.3,
-        metalness: 0.5,
-      });
-      const head = new THREE.Mesh(headGeo, headMat);
-      head.position.y = 15 * scale;
-      head.castShadow = true;
-      group.add(head);
-
-      const visorGeo = new THREE.BoxGeometry(5 * scale, 1.5 * scale, 2 * scale);
-      const visorMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x00ffff, emissiveIntensity: 0.5 });
-      const visor = new THREE.Mesh(visorGeo, visorMat);
-      visor.position.y = 15 * scale;
-      visor.position.z = 3 * scale;
-      group.add(visor);
+      if (unit.isWorker) {
+        this.buildCultWorker(group, color, s, metalMat, glowMat);
+      } else if (unit.unitType === "heavy") {
+        this.buildCultHeavy(group, color, s, metalMat, glowMat);
+      } else {
+        this.buildCultSoldier(group, color, s, metalMat, glowMat);
+      }
     }
+  }
+
+  private buildFedWorker(g: THREE.Group, c: THREE.Color, s: number, metal: Function, glow: Function, dark: THREE.Material, joint: THREE.Material) {
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(6*s, 7*s, 5*s), metal(c));
+    torso.position.y = 9*s; torso.castShadow = true; g.add(torso);
+
+    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(5*s, 3*s, 4*s), dark);
+    pelvis.position.y = 5*s; g.add(pelvis);
+
+    for (const side of [-1, 1]) {
+      const upperLeg = new THREE.Mesh(new THREE.BoxGeometry(1.5*s, 4*s, 1.5*s), dark);
+      upperLeg.position.set(side*2*s, 3*s, 0); g.add(upperLeg);
+      const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.6*s, 0.8*s, 3*s, 6), joint);
+      lowerLeg.position.set(side*2*s, 0.5*s, 0); g.add(lowerLeg);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(2*s, 0.8*s, 3*s), dark);
+      foot.position.set(side*2*s, -0.5*s, 0.5*s); g.add(foot);
+
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(1.2*s, 6, 6), joint);
+      shoulder.position.set(side*4*s, 11*s, 0); g.add(shoulder);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2*s, 5*s, 1.2*s), dark);
+      arm.position.set(side*4*s, 8*s, 0); g.add(arm);
+    }
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(4*s, 3*s, 3.5*s), metal(c));
+    head.position.y = 13.5*s; head.castShadow = true; g.add(head);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(3.5*s, 1.2*s, 0.5*s), glow(new THREE.Color(0x00ccff)));
+    visor.position.set(0, 13.5*s, 2*s); g.add(visor);
+
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(3*s, 4*s, 2*s), dark);
+    pack.position.set(0, 10*s, -3*s); g.add(pack);
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.2*s, 0.2*s, 4*s, 4), joint);
+    antenna.position.set(1.5*s, 16*s, -2*s); g.add(antenna);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.6*s, 6, 6), glow(c));
+    tip.position.set(1.5*s, 18*s, -2*s); g.add(tip);
+
+    const toolArm = new THREE.Mesh(new THREE.CylinderGeometry(0.4*s, 0.6*s, 4*s, 5), metal(new THREE.Color(0xccaa33)));
+    toolArm.position.set(4*s, 5*s, 1*s); toolArm.rotation.x = 0.3; g.add(toolArm);
+  }
+
+  private buildFedSoldier(g: THREE.Group, c: THREE.Color, s: number, metal: Function, glow: Function, dark: THREE.Material, joint: THREE.Material) {
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(7*s, 8*s, 5*s), metal(c));
+    torso.position.y = 10*s; torso.castShadow = true; g.add(torso);
+
+    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(7.5*s, 5*s, 1*s), metal(c.clone().multiplyScalar(1.2)));
+    chestPlate.position.set(0, 11*s, 3*s); g.add(chestPlate);
+
+    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(6*s, 3*s, 4.5*s), dark);
+    pelvis.position.y = 5.5*s; g.add(pelvis);
+
+    for (const side of [-1, 1]) {
+      const upperLeg = new THREE.Mesh(new THREE.BoxGeometry(2*s, 5*s, 2*s), dark);
+      upperLeg.position.set(side*2.2*s, 3*s, 0); g.add(upperLeg);
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(1.2*s, 6, 6), joint);
+      knee.position.set(side*2.2*s, 1*s, 0); g.add(knee);
+      const lowerLeg = new THREE.Mesh(new THREE.BoxGeometry(1.8*s, 4*s, 1.8*s), metal(c.clone().multiplyScalar(0.7)));
+      lowerLeg.position.set(side*2.2*s, -1.5*s, 0); g.add(lowerLeg);
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(2.5*s, 1.5*s, 3.5*s), dark);
+      boot.position.set(side*2.2*s, -3.5*s, 0.5*s); g.add(boot);
+
+      const shoulderPad = new THREE.Mesh(new THREE.BoxGeometry(3*s, 2.5*s, 3*s), metal(c));
+      shoulderPad.position.set(side*5*s, 13*s, 0); shoulderPad.castShadow = true; g.add(shoulderPad);
+      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(1.5*s, 4*s, 1.5*s), dark);
+      upperArm.position.set(side*5*s, 10*s, 0); g.add(upperArm);
+      const forearm = new THREE.Mesh(new THREE.BoxGeometry(1.8*s, 3.5*s, 1.8*s), metal(c.clone().multiplyScalar(0.8)));
+      forearm.position.set(side*5*s, 7*s, 1*s); g.add(forearm);
+    }
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(4.5*s, 4*s, 4*s), metal(c));
+    head.position.y = 16*s; head.castShadow = true; g.add(head);
+    const helmet = new THREE.Mesh(new THREE.BoxGeometry(5*s, 2*s, 4.5*s), metal(c.clone().multiplyScalar(0.9)));
+    helmet.position.y = 18.5*s; g.add(helmet);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(4*s, 1.5*s, 0.5*s), glow(new THREE.Color(0x00eeff)));
+    visor.position.set(0, 16*s, 2.2*s); g.add(visor);
+
+    const rifle = new THREE.Mesh(new THREE.BoxGeometry(1*s, 1*s, 10*s), dark);
+    rifle.position.set(5*s, 8*s, 5*s); g.add(rifle);
+    const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.3*s, 0.5*s, 2*s, 6), glow(new THREE.Color(0x00ccff), 0.4));
+    muzzle.position.set(5*s, 8*s, 10.5*s); muzzle.rotation.x = Math.PI/2; g.add(muzzle);
+  }
+
+  private buildFedHeavy(g: THREE.Group, c: THREE.Color, s: number, metal: Function, glow: Function, dark: THREE.Material) {
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(14*s, 5*s, 18*s), metal(c));
+    hull.position.y = 4*s; hull.castShadow = true; g.add(hull);
+
+    const frontSlope = new THREE.Mesh(new THREE.BoxGeometry(14*s, 3*s, 4*s), metal(c.clone().multiplyScalar(0.9)));
+    frontSlope.position.set(0, 5.5*s, 10*s); frontSlope.rotation.x = -0.3; g.add(frontSlope);
+
+    for (const side of [-1, 1]) {
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(3*s, 4*s, 20*s), dark);
+      tread.position.set(side*8*s, 2*s, 0); g.add(tread);
+      for (let i = -3; i <= 3; i++) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(1.8*s, 1.8*s, 1*s, 8), dark);
+        wheel.position.set(side*8.5*s, 2*s, i*2.5*s); wheel.rotation.z = Math.PI/2; g.add(wheel);
+      }
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(1*s, 5*s, 18*s), metal(c.clone().multiplyScalar(0.7)));
+      skirt.position.set(side*6*s, 3.5*s, 0); g.add(skirt);
+    }
+
+    const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(5*s, 6*s, 3*s, 10), metal(c));
+    turretBase.position.y = 8*s; turretBase.castShadow = true; g.add(turretBase);
+    const turretTop = new THREE.Mesh(new THREE.BoxGeometry(8*s, 3*s, 10*s), metal(c.clone().multiplyScalar(1.1)));
+    turretTop.position.set(0, 10.5*s, -1*s); turretTop.castShadow = true; g.add(turretTop);
+
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.8*s, 1.2*s, 16*s, 8), dark);
+    barrel.position.set(0, 10*s, 12*s); barrel.rotation.x = Math.PI/2; g.add(barrel);
+    const muzzleBrake = new THREE.Mesh(new THREE.CylinderGeometry(1.5*s, 1*s, 2*s, 8), metal(c));
+    muzzleBrake.position.set(0, 10*s, 20*s); muzzleBrake.rotation.x = Math.PI/2; g.add(muzzleBrake);
+    const muzzleGlow = new THREE.Mesh(new THREE.SphereGeometry(1*s, 8, 8), glow(new THREE.Color(0x00aaff)));
+    muzzleGlow.position.set(0, 10*s, 21.5*s); g.add(muzzleGlow);
+
+    const hatch = new THREE.Mesh(new THREE.CylinderGeometry(1.5*s, 1.5*s, 0.5*s, 8), metal(c.clone().multiplyScalar(0.6)));
+    hatch.position.set(-2*s, 12.5*s, -3*s); g.add(hatch);
+
+    const exhaust1 = new THREE.Mesh(new THREE.CylinderGeometry(0.8*s, 1*s, 3*s, 6), dark);
+    exhaust1.position.set(3*s, 8*s, -10*s); g.add(exhaust1);
+    const exhaust2 = exhaust1.clone(); exhaust2.position.set(-3*s, 8*s, -10*s); g.add(exhaust2);
+    const exGlow1 = new THREE.Mesh(new THREE.SphereGeometry(0.7*s, 6, 6), glow(new THREE.Color(0x4488ff), 0.5));
+    exGlow1.position.set(3*s, 9.5*s, -10*s); g.add(exGlow1);
+    const exGlow2 = exGlow1.clone(); exGlow2.position.set(-3*s, 9.5*s, -10*s); g.add(exGlow2);
+  }
+
+  private buildChaosWorker(g: THREE.Group, c: THREE.Color, s: number, metal: Function, glow: Function, dark: THREE.Material) {
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(5*s, 6*s, 4*s), metal(c));
+    torso.position.y = 8*s; torso.castShadow = true; g.add(torso);
+
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.6*s, 0.8*s, 6*s, 5), dark);
+      leg.position.set(side*2*s, 3*s, 0); g.add(leg);
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(1.2*s, 2*s, 4), dark);
+      claw.position.set(side*2*s, -0.5*s, 0); claw.rotation.x = Math.PI; g.add(claw);
+
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.5*s, 0.7*s, 5*s, 5), metal(c.clone().multiplyScalar(0.7)));
+      arm.position.set(side*3.5*s, 8*s, 0); arm.rotation.z = side*0.4; g.add(arm);
+    }
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(2.5*s, 6, 6), metal(c));
+    head.position.y = 12.5*s; g.add(head);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.8*s, 6, 6), glow(new THREE.Color(0xff3300)));
+    eye.position.set(0, 12.5*s, 2*s); g.add(eye);
+
+    const spike1 = new THREE.Mesh(new THREE.ConeGeometry(0.5*s, 3*s, 4), metal(c));
+    spike1.position.set(0, 15.5*s, 0); g.add(spike1);
+    const drill = new THREE.Mesh(new THREE.ConeGeometry(1*s, 4*s, 6), metal(new THREE.Color(0xaaaa44)));
+    drill.position.set(3.5*s, 5*s, 2*s); drill.rotation.x = 0.5; g.add(drill);
+  }
+
+  private buildChaosSoldier(g: THREE.Group, c: THREE.Color, s: number, metal: Function, glow: Function, dark: THREE.Material, joint: THREE.Material) {
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(6*s, 7*s, 5*s), metal(c));
+    torso.position.y = 10*s; torso.castShadow = true; g.add(torso);
+
+    const spineRidge = new THREE.Mesh(new THREE.BoxGeometry(1.5*s, 8*s, 1*s), metal(c.clone().multiplyScalar(0.6)));
+    spineRidge.position.set(0, 10*s, -3*s); g.add(spineRidge);
+
+    for (const side of [-1, 1]) {
+      const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(1*s, 1.3*s, 5*s, 5), dark);
+      upperLeg.position.set(side*2*s, 4*s, 0); g.add(upperLeg);
+      const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.8*s, 1.5*s, 5*s, 5), metal(c.clone().multiplyScalar(0.6)));
+      lowerLeg.position.set(side*2*s, -0.5*s, 1*s); g.add(lowerLeg);
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(1.5*s, 2*s, 3), dark);
+      claw.position.set(side*2*s, -3.2*s, 1.5*s); claw.rotation.x = Math.PI; g.add(claw);
+
+      const shoulderSpike = new THREE.Mesh(new THREE.ConeGeometry(1.5*s, 4*s, 5), metal(c));
+      shoulderSpike.position.set(side*5*s, 14*s, 0); g.add(shoulderSpike);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.8*s, 1*s, 5*s, 5), dark);
+      arm.position.set(side*4.5*s, 9*s, 0); g.add(arm);
+      const forearm = new THREE.Mesh(new THREE.BoxGeometry(1.5*s, 3.5*s, 2*s), metal(c.clone().multiplyScalar(0.8)));
+      forearm.position.set(side*4.5*s, 6*s, 1*s); g.add(forearm);
+    }
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(4*s, 3.5*s, 4*s), metal(c));
+    head.position.y = 15*s; head.castShadow = true; g.add(head);
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(3.5*s, 1.5*s, 2*s), dark);
+    jaw.position.set(0, 13.5*s, 2*s); g.add(jaw);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.6*s, 6, 6), glow(new THREE.Color(0xff2200)));
+    eyeL.position.set(-1.2*s, 15.5*s, 2.2*s); g.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.set(1.2*s, 15.5*s, 2.2*s); g.add(eyeR);
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.5*s, 3*s, 4), metal(c));
+    horn.position.set(0, 18*s, 0); g.add(horn);
+
+    const gun = new THREE.Mesh(new THREE.BoxGeometry(1.2*s, 1.2*s, 8*s), dark);
+    gun.position.set(4.5*s, 7*s, 5*s); g.add(gun);
+    const bayonet = new THREE.Mesh(new THREE.ConeGeometry(0.4*s, 3*s, 4), metal(new THREE.Color(0xcccccc)));
+    bayonet.position.set(4.5*s, 7*s, 10*s); bayonet.rotation.x = Math.PI/2; g.add(bayonet);
+  }
+
+  private buildChaosHeavy(g: THREE.Group, c: THREE.Color, s: number, metal: Function, glow: Function, dark: THREE.Material) {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(12*s, 8*s, 14*s), metal(c));
+    body.position.y = 6*s; body.castShadow = true; g.add(body);
+
+    for (const side of [-1, 1]) {
+      for (const fz of [-1, 0, 1]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(1*s, 1.5*s, 6*s, 5), dark);
+        leg.position.set(side*7*s, 2*s, fz*4*s); g.add(leg);
+        const clawF = new THREE.Mesh(new THREE.ConeGeometry(1.5*s, 2*s, 4), dark);
+        clawF.position.set(side*7*s, -1.5*s, fz*4*s + 0.5*s); clawF.rotation.x = Math.PI; g.add(clawF);
+      }
+    }
+
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(4*s, 4*s, 16*s), metal(c.clone().multiplyScalar(0.7)));
+    spine.position.set(0, 11*s, 0); g.add(spine);
+
+    for (let i = 0; i < 5; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.8*s, 3*s, 4), metal(c));
+      spike.position.set(0, 14*s, -6*s + i*3*s); g.add(spike);
+    }
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(5*s, 4*s, 6*s), metal(c.clone().multiplyScalar(0.8)));
+    head.position.set(0, 12*s, 10*s); head.castShadow = true; g.add(head);
+    const maw = new THREE.Mesh(new THREE.BoxGeometry(4*s, 2*s, 3*s), dark);
+    maw.position.set(0, 11*s, 13*s); g.add(maw);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.8*s, 6, 6), glow(new THREE.Color(0xff0000)));
+    eyeL.position.set(-1.5*s, 13*s, 13*s); g.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.set(1.5*s, 13*s, 13*s); g.add(eyeR);
+
+    for (const side of [-1, 1]) {
+      const cannon = new THREE.Mesh(new THREE.CylinderGeometry(1*s, 1.5*s, 10*s, 6), dark);
+      cannon.position.set(side*6*s, 10*s, 10*s); cannon.rotation.x = Math.PI/2; g.add(cannon);
+      const cGlow = new THREE.Mesh(new THREE.SphereGeometry(1.2*s, 6, 6), glow(new THREE.Color(0xff4400)));
+      cGlow.position.set(side*6*s, 10*s, 15.5*s); g.add(cGlow);
+    }
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(2*s, 8*s, 5), metal(c.clone().multiplyScalar(0.6)));
+    tail.position.set(0, 6*s, -11*s); tail.rotation.x = -Math.PI/2 - 0.3; g.add(tail);
+  }
+
+  private buildCultWorker(g: THREE.Group, c: THREE.Color, s: number, metal: Function, glow: Function) {
+    const body = new THREE.Mesh(new THREE.SphereGeometry(3*s, 8, 8), metal(c));
+    body.position.y = 10*s; body.castShadow = true; g.add(body);
+
+    const robe = new THREE.Mesh(new THREE.ConeGeometry(4*s, 8*s, 8), metal(c.clone().multiplyScalar(0.7)));
+    robe.position.y = 5*s; g.add(robe);
+
+    const innerGlow = new THREE.Mesh(new THREE.SphereGeometry(2*s, 8, 8), glow(c, 0.4));
+    innerGlow.position.y = 10*s; g.add(innerGlow);
+
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(2.5*s, 8, 6, 0, Math.PI*2, 0, Math.PI/2), metal(c.clone().multiplyScalar(0.6)));
+    hood.position.y = 13*s; g.add(hood);
+
+    const faceGlow = new THREE.Mesh(new THREE.PlaneGeometry(2*s, 1.5*s), glow(new THREE.Color(0xcc88ff)));
+    faceGlow.position.set(0, 12*s, 2.5*s); g.add(faceGlow);
+
+    const hoverRing = new THREE.Mesh(new THREE.TorusGeometry(3.5*s, 0.3*s, 8, 16), glow(c, 0.6));
+    hoverRing.position.y = 1*s; hoverRing.rotation.x = Math.PI/2; g.add(hoverRing);
+
+    for (const side of [-1, 1]) {
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.8*s, 8, 8), glow(c));
+      orb.position.set(side*4*s, 8*s, 0); g.add(orb);
+    }
+  }
+
+  private buildCultSoldier(g: THREE.Group, c: THREE.Color, s: number, metal: Function, glow: Function) {
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(3*s, 4*s, 8*s, 8), metal(c));
+    torso.position.y = 9*s; torso.castShadow = true; g.add(torso);
+
+    const shoulderOrbs: THREE.Mesh[] = [];
+    for (const side of [-1, 1]) {
+      const shoulderPlate = new THREE.Mesh(new THREE.BoxGeometry(2*s, 5*s, 3*s), metal(c.clone().multiplyScalar(0.8)));
+      shoulderPlate.position.set(side*4.5*s, 12*s, 0); g.add(shoulderPlate);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(1.2*s, 8, 8), glow(c));
+      orb.position.set(side*4.5*s, 15*s, 0); g.add(orb);
+      shoulderOrbs.push(orb);
+
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.6*s, 1*s, 5*s, 6), metal(c.clone().multiplyScalar(0.6)));
+      arm.position.set(side*4.5*s, 8*s, 0); g.add(arm);
+    }
+
+    const robe = new THREE.Mesh(new THREE.ConeGeometry(5*s, 7*s, 8), metal(c.clone().multiplyScalar(0.5)));
+    robe.position.y = 2.5*s; g.add(robe);
+
+    const hoverRing = new THREE.Mesh(new THREE.TorusGeometry(4*s, 0.4*s, 8, 16), glow(c, 0.5));
+    hoverRing.position.y = 0.5*s; hoverRing.rotation.x = Math.PI/2; g.add(hoverRing);
+
+    const head = new THREE.Mesh(new THREE.OctahedronGeometry(3*s, 0), metal(c));
+    head.position.y = 16*s; head.castShadow = true; g.add(head);
+    const eyeGlow = new THREE.Mesh(new THREE.SphereGeometry(1*s, 8, 8), glow(new THREE.Color(0xeeccff)));
+    eyeGlow.position.set(0, 16*s, 2.5*s); g.add(eyeGlow);
+
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.3*s, 0.3*s, 14*s, 6), metal(c.clone().multiplyScalar(0.7)));
+    staff.position.set(4.5*s, 6*s, 2*s); g.add(staff);
+    const staffOrb = new THREE.Mesh(new THREE.SphereGeometry(1*s, 8, 8), glow(new THREE.Color(0xff88ff)));
+    staffOrb.position.set(4.5*s, 13.5*s, 2*s); g.add(staffOrb);
+  }
+
+  private buildCultHeavy(g: THREE.Group, c: THREE.Color, s: number, metal: Function, glow: Function) {
+    const core = new THREE.Mesh(new THREE.DodecahedronGeometry(5*s, 1), metal(c));
+    core.position.y = 10*s; core.castShadow = true; g.add(core);
+
+    const innerCore = new THREE.Mesh(new THREE.SphereGeometry(3*s, 12, 12), glow(c, 0.6));
+    innerCore.position.y = 10*s; g.add(innerCore);
+
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(3*s, 12*s, 3*s), metal(c.clone().multiplyScalar(0.7)));
+      arm.position.set(side*7*s, 10*s, 0); g.add(arm);
+      const fist = new THREE.Mesh(new THREE.SphereGeometry(2.5*s, 8, 8), metal(c));
+      fist.position.set(side*7*s, 3*s, 0); fist.castShadow = true; g.add(fist);
+      const fistGlow = new THREE.Mesh(new THREE.SphereGeometry(1.5*s, 8, 8), glow(c, 0.4));
+      fistGlow.position.set(side*7*s, 3*s, 0); g.add(fistGlow);
+
+      const floatShard = new THREE.Mesh(new THREE.OctahedronGeometry(1.5*s, 0), glow(c, 0.7));
+      floatShard.position.set(side*5*s, 17*s, 0); floatShard.rotation.y = Math.PI/4; g.add(floatShard);
+    }
+
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry((4 + i * 1.5)*s, 0.3*s, 8, 24), glow(c, 0.3 + i*0.1));
+      ring.position.y = (6 + i*4)*s;
+      ring.rotation.x = Math.PI/2 + (i-1)*0.2;
+      ring.rotation.z = i * 0.5;
+      g.add(ring);
+    }
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(3*s, 8, 8), metal(c.clone().multiplyScalar(1.2)));
+    head.position.y = 16*s; head.castShadow = true; g.add(head);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.8*s, 6, 6), glow(new THREE.Color(0xffaaff)));
+    eyeL.position.set(-1.5*s, 16.5*s, 2.5*s); g.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.set(1.5*s, 16.5*s, 2.5*s); g.add(eyeR);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(2*s, 5*s, 6), glow(c, 0.5));
+    crown.position.y = 20*s; g.add(crown);
+
+    const hoverDisc = new THREE.Mesh(new THREE.CylinderGeometry(6*s, 7*s, 1*s, 12), metal(c.clone().multiplyScalar(0.5)));
+    hoverDisc.position.y = -0.5*s; g.add(hoverDisc);
+    const discGlow = new THREE.Mesh(new THREE.TorusGeometry(6.5*s, 0.5*s, 8, 20), glow(c, 0.7));
+    discGlow.position.y = -0.5*s; discGlow.rotation.x = Math.PI/2; g.add(discGlow);
   }
 
   private createBuildingMesh(group: THREE.Group, building: Building) {
     const color = hexToColor(building.color);
     const s = building.size;
+    const metal = (c: THREE.Color, emit = 0.2) => new THREE.MeshStandardMaterial({
+      color: c, emissive: c.clone().multiplyScalar(0.3), emissiveIntensity: emit,
+      roughness: 0.3, metalness: 0.8,
+    });
+    const glw = (c: THREE.Color, intensity = 0.8) => new THREE.MeshStandardMaterial({
+      color: c, emissive: c, emissiveIntensity: intensity,
+      roughness: 0.1, metalness: 0.2,
+    });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x333340, roughness: 0.4, metalness: 0.9 });
 
-    if (building.buildingType === "base") {
-      const baseGeo = new THREE.CylinderGeometry(s * 0.9, s, 20, 12);
-      const baseMat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: color.clone().multiplyScalar(0.2),
-        emissiveIntensity: 0.3,
-        roughness: 0.3,
-        metalness: 0.7,
-      });
-      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-      baseMesh.position.y = 10;
-      baseMesh.castShadow = true;
-      group.add(baseMesh);
-
-      const domeGeo = new THREE.SphereGeometry(s * 0.6, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-      const domeMat = new THREE.MeshStandardMaterial({
-        color: color.clone().multiplyScalar(1.3),
-        emissive: color,
-        emissiveIntensity: 0.4,
-        roughness: 0.2,
-        metalness: 0.8,
-        transparent: true,
-        opacity: 0.7,
-      });
-      const dome = new THREE.Mesh(domeGeo, domeMat);
-      dome.position.y = 20;
-      group.add(dome);
-
-      const ringGeo = new THREE.TorusGeometry(s * 0.5, 1.5, 8, 24);
-      const ringMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6 });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.position.y = 22;
-      ring.rotation.x = Math.PI / 2;
-      group.add(ring);
-    } else if (building.buildingType === "barracks") {
-      const wallGeo = new THREE.BoxGeometry(s * 1.8, 22, s * 1.8);
-      const wallMat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: color.clone().multiplyScalar(0.15),
-        emissiveIntensity: 0.2,
-        roughness: 0.4,
-        metalness: 0.6,
-      });
-      const wall = new THREE.Mesh(wallGeo, wallMat);
-      wall.position.y = 11;
-      wall.castShadow = true;
-      group.add(wall);
-
-      const roofGeo = new THREE.ConeGeometry(s * 1.0, 12, 4);
-      const roofMat = new THREE.MeshStandardMaterial({
-        color: color.clone().multiplyScalar(0.7),
-        roughness: 0.3,
-        metalness: 0.8,
-      });
-      const roof = new THREE.Mesh(roofGeo, roofMat);
-      roof.position.y = 28;
-      roof.rotation.y = Math.PI / 4;
-      roof.castShadow = true;
-      group.add(roof);
-
-      const doorGeo = new THREE.BoxGeometry(s * 0.4, 14, 2);
-      const doorMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: color, emissiveIntensity: 0.1 });
-      const door = new THREE.Mesh(doorGeo, doorMat);
-      door.position.set(0, 7, s * 0.91);
-      group.add(door);
+    if (building.faction === "federation") {
+      this.buildFedBuilding(group, building.buildingType, color, s, metal, glw, dark);
+    } else if (building.faction === "chaos") {
+      this.buildChaosBuilding(group, building.buildingType, color, s, metal, glw, dark);
     } else {
-      const factGeo = new THREE.BoxGeometry(s * 2, 18, s * 2);
-      const factMat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: color.clone().multiplyScalar(0.15),
-        emissiveIntensity: 0.2,
-        roughness: 0.4,
-        metalness: 0.7,
-      });
-      const fact = new THREE.Mesh(factGeo, factMat);
-      fact.position.y = 9;
-      fact.castShadow = true;
-      group.add(fact);
+      this.buildCultBuilding(group, building.buildingType, color, s, metal, glw, dark);
+    }
+  }
 
-      const chimneyGeo = new THREE.CylinderGeometry(3, 4, 20, 8);
-      const chimneyMat = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.9 });
-      const chimney = new THREE.Mesh(chimneyGeo, chimneyMat);
-      chimney.position.set(s * 0.6, 28, -s * 0.6);
-      chimney.castShadow = true;
-      group.add(chimney);
+  private buildFedBuilding(g: THREE.Group, type: string, c: THREE.Color, s: number, metal: Function, glw: Function, dark: THREE.Material) {
+    if (type === "base") {
+      const platform = new THREE.Mesh(new THREE.CylinderGeometry(s*1.1, s*1.2, 3, 12), metal(c.clone().multiplyScalar(0.6)));
+      platform.position.y = 1.5; platform.castShadow = true; g.add(platform);
 
-      const glowGeo = new THREE.SphereGeometry(3, 8, 8);
-      const glowMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.0 });
-      const glow = new THREE.Mesh(glowGeo, glowMat);
-      glow.position.set(s * 0.6, 39, -s * 0.6);
-      group.add(glow);
+      const mainBody = new THREE.Mesh(new THREE.CylinderGeometry(s*0.8, s*0.9, 16, 12), metal(c));
+      mainBody.position.y = 11; mainBody.castShadow = true; g.add(mainBody);
 
-      const bayGeo = new THREE.BoxGeometry(s * 0.8, 12, 2);
-      const bayMat = new THREE.MeshStandardMaterial({ color: 0x111122, emissive: color, emissiveIntensity: 0.15 });
-      const bay = new THREE.Mesh(bayGeo, bayMat);
-      bay.position.set(0, 6, s * 1.01);
-      group.add(bay);
+      for (const angle of [0, Math.PI/2, Math.PI, Math.PI*1.5]) {
+        const buttress = new THREE.Mesh(new THREE.BoxGeometry(4, 18, 6), metal(c.clone().multiplyScalar(0.8)));
+        buttress.position.set(Math.cos(angle)*s*0.85, 10, Math.sin(angle)*s*0.85);
+        buttress.rotation.y = -angle; buttress.castShadow = true; g.add(buttress);
+      }
+
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(s*0.55, 12, 8, 0, Math.PI*2, 0, Math.PI/2),
+        new THREE.MeshStandardMaterial({ color: c.clone().multiplyScalar(1.2), emissive: c, emissiveIntensity: 0.3, roughness: 0.2, metalness: 0.8, transparent: true, opacity: 0.7 }));
+      dome.position.y = 19; g.add(dome);
+
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 12, 4), dark);
+      antenna.position.y = 28; g.add(antenna);
+      const dish = new THREE.Mesh(new THREE.SphereGeometry(4, 8, 6, 0, Math.PI*2, 0, Math.PI/3), metal(c));
+      dish.position.set(0, 34, 0); dish.rotation.x = Math.PI; g.add(dish);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 8), glw(new THREE.Color(0x00aaff)));
+      beacon.position.y = 35; g.add(beacon);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(s*0.6, 1, 8, 24), glw(c, 0.5));
+      ring.position.y = 19; ring.rotation.x = Math.PI/2; g.add(ring);
+    } else if (type === "barracks") {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(s*1.6, 4, s*1.6), metal(c.clone().multiplyScalar(0.6)));
+      base.position.y = 2; base.castShadow = true; g.add(base);
+
+      const mainWall = new THREE.Mesh(new THREE.BoxGeometry(s*1.5, 18, s*1.5), metal(c));
+      mainWall.position.y = 13; mainWall.castShadow = true; g.add(mainWall);
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(s*1.7, 2, s*1.7), metal(c.clone().multiplyScalar(0.8)));
+      roof.position.y = 23; g.add(roof);
+
+      for (const side of [-1, 1]) {
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.5, 26, 8), metal(c.clone().multiplyScalar(0.9)));
+        tower.position.set(side*s*0.7, 13, side*s*0.7); tower.castShadow = true; g.add(tower);
+        const towerTop = new THREE.Mesh(new THREE.ConeGeometry(3.5, 5, 8), metal(c));
+        towerTop.position.set(side*s*0.7, 28, side*s*0.7); g.add(towerTop);
+      }
+
+      const door = new THREE.Mesh(new THREE.BoxGeometry(s*0.4, 12, 1), new THREE.MeshStandardMaterial({ color: 0x111122, emissive: c, emissiveIntensity: 0.15 }));
+      door.position.set(0, 8, s*0.76); g.add(door);
+      const doorGlow = new THREE.Mesh(new THREE.BoxGeometry(s*0.42, 12.5, 0.5), glw(c, 0.3));
+      doorGlow.position.set(0, 8, s*0.78); g.add(doorGlow);
+
+      const emblem = new THREE.Mesh(new THREE.SphereGeometry(2.5, 8, 8), glw(new THREE.Color(0x0088ff)));
+      emblem.position.set(0, 20, s*0.76); g.add(emblem);
+    } else {
+      const foundation = new THREE.Mesh(new THREE.BoxGeometry(s*1.8, 3, s*2), metal(c.clone().multiplyScalar(0.5)));
+      foundation.position.y = 1.5; foundation.castShadow = true; g.add(foundation);
+
+      const mainHall = new THREE.Mesh(new THREE.BoxGeometry(s*1.6, 14, s*1.8), metal(c));
+      mainHall.position.y = 10; mainHall.castShadow = true; g.add(mainHall);
+
+      const bay = new THREE.Mesh(new THREE.BoxGeometry(s*1, 10, 2), new THREE.MeshStandardMaterial({ color: 0x111122, emissive: c, emissiveIntensity: 0.15 }));
+      bay.position.set(0, 7, s*0.91); g.add(bay);
+      const bayGlow = new THREE.Mesh(new THREE.BoxGeometry(s*1.02, 10.2, 0.5), glw(c, 0.3));
+      bayGlow.position.set(0, 7, s*0.93); g.add(bayGlow);
+
+      const crane = new THREE.Mesh(new THREE.BoxGeometry(2, 20, 2), dark);
+      crane.position.set(s*0.7, 17, -s*0.5); g.add(crane);
+      const craneArm = new THREE.Mesh(new THREE.BoxGeometry(18, 2, 2), dark);
+      craneArm.position.set(s*0.7-5, 28, -s*0.5); g.add(craneArm);
+
+      const chimney1 = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3.5, 18, 8), dark);
+      chimney1.position.set(-s*0.5, 18, -s*0.6); chimney1.castShadow = true; g.add(chimney1);
+      const chimneyGlow = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 8), glw(new THREE.Color(0x4488ff)));
+      chimneyGlow.position.set(-s*0.5, 28, -s*0.6); g.add(chimneyGlow);
+
+      const pipe1 = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 12, 6), dark);
+      pipe1.position.set(s*0.8, 8, 0); pipe1.rotation.z = Math.PI/2; g.add(pipe1);
+    }
+  }
+
+  private buildChaosBuilding(g: THREE.Group, type: string, c: THREE.Color, s: number, metal: Function, glw: Function, dark: THREE.Material) {
+    if (type === "base") {
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(s*2, 3, s*2), metal(c.clone().multiplyScalar(0.5)));
+      platform.position.y = 1.5; platform.castShadow = true; g.add(platform);
+
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(s*0.5, s*0.8, 24, 8), metal(c));
+      tower.position.y = 14; tower.castShadow = true; g.add(tower);
+
+      for (const angle of [0, Math.PI*0.6, Math.PI*1.2, Math.PI*1.8]) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(5, 16, s*0.8), metal(c.clone().multiplyScalar(0.7)));
+        wing.position.set(Math.cos(angle)*s*0.7, 10, Math.sin(angle)*s*0.7);
+        wing.rotation.y = -angle; wing.castShadow = true; g.add(wing);
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(2, 8, 4), metal(c));
+        spike.position.set(Math.cos(angle)*s*0.7, 22, Math.sin(angle)*s*0.7); g.add(spike);
+      }
+
+      const core = new THREE.Mesh(new THREE.SphereGeometry(s*0.35, 8, 8), glw(new THREE.Color(0xff2200)));
+      core.position.y = 26; g.add(core);
+
+      const topSpike = new THREE.Mesh(new THREE.ConeGeometry(3, 10, 5), metal(c));
+      topSpike.position.y = 33; g.add(topSpike);
+    } else if (type === "barracks") {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(s*1.6, 4, s*1.6), metal(c.clone().multiplyScalar(0.5)));
+      base.position.y = 2; g.add(base);
+
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(s*1.4, 16, s*1.4), metal(c));
+      walls.position.y = 12; walls.castShadow = true; g.add(walls);
+
+      for (const corner of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(1.5, 6, 4), metal(c));
+        spike.position.set(corner[0]*s*0.65, 23, corner[1]*s*0.65); g.add(spike);
+      }
+
+      const maw = new THREE.Mesh(new THREE.BoxGeometry(s*0.5, 10, 2), dark);
+      maw.position.set(0, 7, s*0.71); g.add(maw);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(1.5, 6, 6), glw(new THREE.Color(0xff0000)));
+      eyeL.position.set(-s*0.15, 16, s*0.71); g.add(eyeL);
+      const eyeR = eyeL.clone(); eyeR.position.set(s*0.15, 16, s*0.71); g.add(eyeR);
+
+      const chains = new THREE.Mesh(new THREE.TorusGeometry(s*0.5, 0.5, 6, 12), dark);
+      chains.position.y = 10; chains.rotation.x = Math.PI/2; g.add(chains);
+    } else {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(s*1.8, 4, s*2), metal(c.clone().multiplyScalar(0.5)));
+      base.position.y = 2; g.add(base);
+
+      const mainBody = new THREE.Mesh(new THREE.BoxGeometry(s*1.6, 14, s*1.8), metal(c));
+      mainBody.position.y = 11; mainBody.castShadow = true; g.add(mainBody);
+
+      const vats: [number, number][] = [[-s*0.3, -s*0.4], [s*0.3, -s*0.4]];
+      for (const [vx, vz] of vats) {
+        const vat = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 12, 8), dark);
+        vat.position.set(vx, 8, vz); g.add(vat);
+        const liquid = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 4.5, 10, 8),
+          new THREE.MeshStandardMaterial({ color: 0x00ff44, emissive: new THREE.Color(0x00ff44), emissiveIntensity: 0.6, transparent: true, opacity: 0.4 }));
+        liquid.position.set(vx, 8, vz); g.add(liquid);
+      }
+
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, s*1.2, 6), dark);
+      pipe.position.set(0, 18, -s*0.5); pipe.rotation.z = Math.PI/2; g.add(pipe);
+
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(2, 3, 10, 6), dark);
+      exhaust.position.set(s*0.6, 18, s*0.5); g.add(exhaust);
+      const smoke = new THREE.Mesh(new THREE.SphereGeometry(2.5, 6, 6), glw(new THREE.Color(0xff4400), 0.5));
+      smoke.position.set(s*0.6, 24, s*0.5); g.add(smoke);
+
+      const maw = new THREE.Mesh(new THREE.BoxGeometry(s*0.8, 8, 2), dark);
+      maw.position.set(0, 6, s*0.91); g.add(maw);
+    }
+  }
+
+  private buildCultBuilding(g: THREE.Group, type: string, c: THREE.Color, s: number, metal: Function, glw: Function, dark: THREE.Material) {
+    if (type === "base") {
+      const platform = new THREE.Mesh(new THREE.CylinderGeometry(s*1.1, s*1.2, 2, 16), metal(c.clone().multiplyScalar(0.5)));
+      platform.position.y = 1; g.add(platform);
+
+      const pylons: [number, number][] = [];
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        const px = Math.cos(angle) * s * 0.85;
+        const pz = Math.sin(angle) * s * 0.85;
+        pylons.push([px, pz]);
+        const pylon = new THREE.Mesh(new THREE.BoxGeometry(3, 20, 3), metal(c.clone().multiplyScalar(0.7)));
+        pylon.position.set(px, 12, pz); pylon.castShadow = true; g.add(pylon);
+        const pylonOrb = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 8), glw(c, 0.6));
+        pylonOrb.position.set(px, 23, pz); g.add(pylonOrb);
+      }
+
+      const centralCore = new THREE.Mesh(new THREE.OctahedronGeometry(s*0.35, 1), glw(c, 0.5));
+      centralCore.position.y = 16; g.add(centralCore);
+
+      for (let i = 0; i < 3; i++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(s*(0.3 + i*0.15), 0.5, 8, 24), glw(c, 0.3));
+        ring.position.y = 16; ring.rotation.x = Math.PI/2 + i*0.4; ring.rotation.z = i*0.8; g.add(ring);
+      }
+
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(4, 8, 6), glw(c, 0.4));
+      crown.position.y = 28; g.add(crown);
+    } else if (type === "barracks") {
+      const gate = new THREE.Mesh(new THREE.TorusGeometry(s*0.6, 3, 8, 16), metal(c));
+      gate.position.y = s*0.6 + 2; gate.castShadow = true; g.add(gate);
+
+      const gateInner = new THREE.Mesh(new THREE.TorusGeometry(s*0.45, 1.5, 8, 16), glw(c, 0.5));
+      gateInner.position.y = s*0.6 + 2; g.add(gateInner);
+
+      const portal = new THREE.Mesh(new THREE.CircleGeometry(s*0.4, 16),
+        new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.8, transparent: true, opacity: 0.4, side: THREE.DoubleSide }));
+      portal.position.y = s*0.6 + 2; g.add(portal);
+
+      for (const side of [-1, 1]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(4, s*1.2 + 4, 4), metal(c.clone().multiplyScalar(0.7)));
+        pillar.position.set(side*s*0.65, (s*1.2+4)/2, 0); pillar.castShadow = true; g.add(pillar);
+        const pillarOrb = new THREE.Mesh(new THREE.SphereGeometry(2.5, 8, 8), glw(c));
+        pillarOrb.position.set(side*s*0.65, s*1.2+5, 0); g.add(pillarOrb);
+      }
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(s*1.6, 3, s*0.8), metal(c.clone().multiplyScalar(0.5)));
+      base.position.y = 1.5; g.add(base);
+    } else {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(s*0.9, s*1, 4, 10), metal(c.clone().multiplyScalar(0.5)));
+      base.position.y = 2; g.add(base);
+
+      const forge = new THREE.Mesh(new THREE.CylinderGeometry(s*0.6, s*0.7, 14, 10), metal(c));
+      forge.position.y = 11; forge.castShadow = true; g.add(forge);
+
+      const crystalCore = new THREE.Mesh(new THREE.OctahedronGeometry(s*0.25, 0), glw(new THREE.Color(0xff66ff), 0.8));
+      crystalCore.position.y = 22; g.add(crystalCore);
+
+      for (let i = 0; i < 4; i++) {
+        const angle = (i / 4) * Math.PI * 2;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(2, 2, s*0.6), metal(c.clone().multiplyScalar(0.7)));
+        arm.position.set(Math.cos(angle)*s*0.5, 18, Math.sin(angle)*s*0.5);
+        arm.rotation.y = -angle; g.add(arm);
+        const armOrb = new THREE.Mesh(new THREE.SphereGeometry(2, 6, 6), glw(c, 0.5));
+        armOrb.position.set(Math.cos(angle)*s*0.75, 18, Math.sin(angle)*s*0.75); g.add(armOrb);
+      }
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(s*0.5, 0.8, 8, 20), glw(c, 0.4));
+      ring.position.y = 18; ring.rotation.x = Math.PI/2; g.add(ring);
+
+      const bay = new THREE.Mesh(new THREE.BoxGeometry(s*0.5, 8, 2), dark);
+      bay.position.set(0, 6, s*0.71); g.add(bay);
+      const bayGlow = new THREE.Mesh(new THREE.BoxGeometry(s*0.52, 8.2, 0.5), glw(c, 0.3));
+      bayGlow.position.set(0, 6, s*0.73); g.add(bayGlow);
     }
   }
 
