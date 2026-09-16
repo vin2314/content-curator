@@ -22,6 +22,7 @@ import type { FactionId, Building, Unit, GameState, NetworkAction } from "@/game
 import { factions } from "@/game/factions";
 import { createInitialState, update, dispatch, resetAI, sendWorkersToGather, dispatchRemote } from "@/game/engine";
 import { Renderer3D } from "@/game/renderer3d";
+import { isStaticDemo } from "@/lib/asset";
 
 type GameMode = "select" | "singleplayer" | "lobby" | "online";
 
@@ -63,21 +64,29 @@ function ModeSelect({ onMode }: { onMode: (mode: "singleplayer" | "lobby") => vo
             </div>
           </Card>
 
-          <Card
-            className="p-6 cursor-pointer hover-elevate"
-            onClick={() => onMode("lobby")}
-            data-testid="button-mode-online"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-md bg-green-500/20 border border-green-500/40 flex items-center justify-center">
-                <Globe className="w-6 h-6 text-green-400" />
+          {!isStaticDemo && (
+            <Card
+              className="p-6 cursor-pointer hover-elevate"
+              onClick={() => onMode("lobby")}
+              data-testid="button-mode-online"
+            >
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-md bg-green-500/20 border border-green-500/40 flex items-center justify-center">
+                  <Globe className="w-6 h-6 text-green-400" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-lg">Online</h3>
+                  <p className="text-sm text-muted-foreground">Play against another player</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-bold text-lg">Online</h3>
-                <p className="text-sm text-muted-foreground">Play against another player</p>
-              </div>
-            </div>
-          </Card>
+            </Card>
+          )}
+
+          {isStaticDemo && (
+            <p className="text-xs text-muted-foreground text-center">
+              Online multiplayer needs a live server — not available in this static demo.
+            </p>
+          )}
         </div>
       </div>
     </div>

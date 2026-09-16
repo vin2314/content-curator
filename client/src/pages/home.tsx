@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { asset } from "@/lib/asset";
 import {
   Shield,
   Sword,
@@ -44,7 +45,7 @@ function HeroSection() {
     <section className="relative min-h-screen flex items-center justify-center overflow-hidden" data-testid="section-hero">
       <div className="absolute inset-0">
         <img
-          src="/images/hero-battle.png"
+          src={asset("images/hero-battle.png")}
           alt="Epic space battle"
           className="w-full h-full object-cover"
         />
@@ -127,7 +128,7 @@ const factions = [
     name: "Solar Federation",
     subtitle: "Honor. Discipline. Power.",
     philosophy: "Former military of the Empire. Honor, discipline, and the might of heavy machinery define them.",
-    image: "/images/faction-federation.png",
+    image: asset("images/faction-federation.png"),
     color: "text-blue-400",
     bgAccent: "from-blue-500/20 to-blue-900/5",
     borderAccent: "border-blue-500/30",
@@ -144,7 +145,7 @@ const factions = [
     name: "Chaos Corporation",
     subtitle: "Profit. Power. No Rules.",
     philosophy: "Mercenaries and corporate warlords wielding cyber-implants and cosmic beasts. They use biological weapons and hired guns.",
-    image: "/images/faction-chaos.png",
+    image: asset("images/faction-chaos.png"),
     color: "text-red-400",
     bgAccent: "from-red-500/20 to-red-900/5",
     borderAccent: "border-red-500/30",
@@ -161,7 +162,7 @@ const factions = [
     name: "Cult of the Architects",
     subtitle: "Knowledge. Transcendence. Eternity.",
     philosophy: "Mystics and scientists worshipping the ancient race. They wield nanotechnology and black hole energy.",
-    image: "/images/faction-cult.png",
+    image: asset("images/faction-cult.png"),
     color: "text-purple-400",
     bgAccent: "from-purple-500/20 to-purple-900/5",
     borderAccent: "border-purple-500/30",
@@ -417,7 +418,7 @@ function GameplaySection() {
           >
             <div className="relative rounded-md overflow-hidden">
               <img
-                src="/images/gameplay-base.png"
+                src={asset("images/gameplay-base.png")}
                 alt="RTS Base Building"
                 data-testid="img-gameplay-base"
                 className="w-full aspect-video object-cover"
@@ -481,7 +482,7 @@ function MultiplayerSection() {
           >
             <div className="relative rounded-md overflow-hidden">
               <img
-                src="/images/multiplayer-battle.png"
+                src={asset("images/multiplayer-battle.png")}
                 alt="Multiplayer Battle"
                 className="w-full aspect-video object-cover"
               />
