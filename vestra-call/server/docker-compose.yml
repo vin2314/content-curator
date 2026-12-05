@@ -22,12 +22,19 @@ services:
 
   token:
     build: ./token-service
+    user: "0:0"
     env_file:
       - .env
     environment:
       TOKEN_PORT: "${TOKEN_PORT:-8787}"
+      ROOMS_FILE: /data/rooms.json
+    volumes:
+      - vestra-call-rooms:/data
     ports:
       - "${TOKEN_PORT:-8787}:${TOKEN_PORT:-8787}"
     depends_on:
       - livekit
     restart: unless-stopped
+
+volumes:
+  vestra-call-rooms:

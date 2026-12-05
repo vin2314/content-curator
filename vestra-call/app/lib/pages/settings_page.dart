@@ -52,8 +52,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: VestraColors.bg,
-        foregroundColor: VestraColors.ink,
+        backgroundColor: TeamColors.bg,
+        foregroundColor: TeamColors.ink,
         elevation: 0,
         title: const Text('Настройки'),
       ),
@@ -66,12 +66,12 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 const Text(
                   'Адрес сервера — это HTTP-сервис токенов, не порт LiveKit. Приложение само получит адрес видеосервера в ответе на /token.',
-                  style: TextStyle(color: VestraColors.muted),
+                  style: TextStyle(color: TeamColors.muted),
                 ),
                 const SizedBox(height: 8),
                 const Text(
                   'Для звонка с телефона укажите LAN-адрес компьютера, например http://192.168.1.10:8787. 127.0.0.1 на телефоне — это сам телефон.',
-                  style: TextStyle(color: VestraColors.muted),
+                  style: TextStyle(color: TeamColors.muted),
                 ),
                 const SizedBox(height: 22),
                 TextField(

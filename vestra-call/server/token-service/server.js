@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 
 import { AccessToken, TrackSource } from 'livekit-server-sdk';
 
+import { createRoom, listRooms } from './rooms.js';
+
 const MAX_BODY_BYTES = 4096;
 const TOKEN_TTL_SECONDS = 6 * 60 * 60;
 
@@ -30,6 +32,24 @@ export async function handleRequest(req, res) {
     return;
   }
 
+  if (req.method === 'GET' && url.pathname === '/rooms') {
+    const rooms = await listRooms();
+    sendJson(res, 200, { rooms });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/rooms') {
+    const body = await readJson(req);
+    const name = cleanText(body.name, 64);
+    if (!name) {
+      sendJson(res, 400, { error: 'Нужно непустое название комнаты, до 64 символов.' });
+      return;
+    }
+    const room = await createRoom(name);
+    sendJson(res, 200, { room });
+    return;
+  }
+
   if (req.method === 'POST' && url.pathname === '/token') {
     const body = await readJson(req);
     const room = cleanText(body.room, 64);
@@ -47,7 +67,9 @@ export async function handleRequest(req, res) {
     return;
   }
 
-  sendJson(res, 404, { error: 'Не найдено. Доступны GET /health и POST /token.' });
+  sendJson(res, 404, {
+    error: 'Не найдено. Доступны GET /health, GET /rooms, POST /rooms и POST /token.',
+  });
 }
 
 export async function createJoinToken({ room, identity, name }) {

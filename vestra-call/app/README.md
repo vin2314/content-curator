@@ -1,3 +1,3 @@
-# Vestra Call — клиент
+# Team
 
-Flutter-приложение для Android, Windows и веба. Как поднять сервер, куда вписать адрес и как собрать APK, EXE и веб — в [корневом README](../README.md).
+Flutter-приложение для Android, Windows и веба. Как поднять сервер и собрать клиенты — в [корневом README](../README.md).

@@ -1,11 +1,11 @@
 {
-    "name": "Vestra Call",
-    "short_name": "Vestra Call",
+    "name": "Team",
+    "short_name": "Team",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#101418",
-    "theme_color": "#101418",
-    "description": "Видеозвонок Vestra Call",
+    "background_color": "#FAFAF8",
+    "theme_color": "#050A28",
+    "description": "Team",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

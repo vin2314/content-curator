@@ -18,7 +18,7 @@ class TokenException implements Exception {
   String toString() => message;
 }
 
-Uri tokenUri(String serverUrl) {
+Uri apiUri(String serverUrl, String endpoint) {
   var raw = serverUrl.trim();
   if (raw.isEmpty) {
     throw TokenException('Укажите адрес сервера.');
@@ -37,13 +37,48 @@ Uri tokenUri(String serverUrl) {
       'Адрес сервера должен начинаться с http:// или https://.',
     );
   }
-  final trimmedPath = base.path.endsWith('/') && base.path.length > 1
+  var trimmedPath = base.path.endsWith('/') && base.path.length > 1
       ? base.path.substring(0, base.path.length - 1)
       : base.path;
-  final path = trimmedPath.endsWith('/token')
-      ? trimmedPath
-      : '${trimmedPath == '/' ? '' : trimmedPath}/token';
-  return base.replace(path: path.isEmpty ? '/token' : path);
+  if (trimmedPath == '/') trimmedPath = '';
+  if (trimmedPath.endsWith('/token')) {
+    trimmedPath = trimmedPath.substring(
+      0,
+      trimmedPath.length - '/token'.length,
+    );
+  }
+  final path = '$trimmedPath/$endpoint';
+  return base.replace(path: path.isEmpty ? '/$endpoint' : path);
+}
+
+Uri tokenUri(String serverUrl) => apiUri(serverUrl, 'token');
+
+class ListedRoom {
+  const ListedRoom({
+    required this.name,
+    required this.createdAt,
+    this.password,
+  });
+
+  final String name;
+  final String createdAt;
+
+  /// Reserved for a later slice. The server always sends null, and joining
+  /// does not ask for it.
+  final String? password;
+
+  factory ListedRoom.fromJson(Map<String, dynamic> json) {
+    final name = json['name'];
+    if (name is! String || name.isEmpty) {
+      throw TokenException('Сервер вернул комнату без названия.');
+    }
+    final createdAt = json['createdAt'];
+    return ListedRoom(
+      name: name,
+      createdAt: createdAt is String ? createdAt : '',
+      password: json['password'] is String ? json['password'] as String : null,
+    );
+  }
 }
 
 class TokenApi {
@@ -51,40 +86,88 @@ class TokenApi {
 
   final http.Client _client;
 
+  Future<List<ListedRoom>> listRooms(String serverUrl) async {
+    final decoded = await _send(apiUri(serverUrl, 'rooms'));
+    final rooms = decoded['rooms'];
+    if (rooms is! List) {
+      throw TokenException('Сервер вернул список комнат в неожиданном виде.');
+    }
+    return [
+      for (final room in rooms)
+        if (room is Map<String, dynamic>)
+          ListedRoom.fromJson(room)
+        else if (room is Map)
+          ListedRoom.fromJson(
+            room.map((key, value) => MapEntry('$key', value)),
+          ),
+    ];
+  }
+
+  Future<ListedRoom> createRoom({
+    required String serverUrl,
+    required String name,
+  }) async {
+    final decoded = await _send(
+      apiUri(serverUrl, 'rooms'),
+      body: {'name': name},
+    );
+    final room = decoded['room'];
+    if (room is Map<String, dynamic>) return ListedRoom.fromJson(room);
+    if (room is Map) {
+      return ListedRoom.fromJson(
+        room.map((key, value) => MapEntry('$key', value)),
+      );
+    }
+    throw TokenException('Сервер не вернул созданную комнату.');
+  }
+
   Future<JoinCredentials> fetch({
     required String serverUrl,
     required String room,
     required String identity,
     required String name,
   }) async {
-    final uri = tokenUri(serverUrl);
+    final decoded = await _send(
+      tokenUri(serverUrl),
+      body: {'room': room, 'identity': identity, 'name': name},
+    );
+    final token = decoded['token'];
+    final url = decoded['url'];
+    if (token is! String || token.isEmpty || url is! String || url.isEmpty) {
+      throw TokenException('Сервер токенов вернул ответ без token и url.');
+    }
+    return JoinCredentials(token: token, url: url);
+  }
+
+  Future<Map<String, dynamic>> _send(
+    Uri uri, {
+    Map<String, dynamic>? body,
+  }) async {
     try {
-      final response = await _client
-          .post(
-            uri,
-            headers: const {'content-type': 'application/json; charset=utf-8'},
-            body: jsonEncode({
-              'room': room,
-              'identity': identity,
-              'name': name,
-            }),
-          )
-          .timeout(const Duration(seconds: 12));
+      final response =
+          await (body == null
+                  ? _client.get(uri)
+                  : _client.post(
+                      uri,
+                      headers: const {
+                        'content-type': 'application/json; charset=utf-8',
+                      },
+                      body: jsonEncode(body),
+                    ))
+              .timeout(const Duration(seconds: 12));
       final decoded = _decode(response.body);
       if (response.statusCode != 200) {
         final message = decoded?['error'];
         throw TokenException(
           message is String && message.isNotEmpty
               ? message
-              : 'Сервер токенов ответил ${response.statusCode}.',
+              : 'Сервер ответил ${response.statusCode}.',
         );
       }
-      final token = decoded?['token'];
-      final url = decoded?['url'];
-      if (token is! String || token.isEmpty || url is! String || url.isEmpty) {
-        throw TokenException('Сервер токенов вернул ответ без token и url.');
+      if (decoded == null) {
+        throw TokenException('Сервер вернул пустой ответ.');
       }
-      return JoinCredentials(token: token, url: url);
+      return decoded;
     } on TokenException {
       rethrow;
     } on TimeoutException {

@@ -7,10 +7,10 @@ void main() {
 
   testWidgets('экран входа показывает имя, комнату и кнопку', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const VestraApp());
-    expect(find.text('Войти'), findsOneWidget);
+    await tester.pumpWidget(const TeamApp());
+    expect(find.text('Team'), findsOneWidget);
+    expect(find.text('Создать'), findsOneWidget);
     expect(find.text('Ваше имя'), findsOneWidget);
-    expect(find.text('Комната'), findsOneWidget);
-    expect(find.text('Адрес сервера'), findsOneWidget);
+    expect(find.text('Комнаты'), findsOneWidget);
   });
 }

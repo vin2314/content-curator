@@ -1,4 +1,4 @@
-# Vestra Call
+# Team
 
 Видеозвонок на своём сервере. Один Flutter-проект собирается в Android, Windows EXE и веб. Комната одна и та же: телефон, Windows и браузер входят по одному коду.
 
@@ -46,6 +46,17 @@ curl -sS -X POST http://127.0.0.1:8787/token \
 ```
 
 Ответ `/token`: `{"token":"<jwt>","url":"ws://..."}`. Адрес `url` берётся из `LIVEKIT_URL`.
+
+Общий список комнат, без пароля:
+
+```bash
+curl -sS -X POST http://127.0.0.1:8787/rooms \
+  -H 'content-type: application/json' \
+  -d '{"name":"Кухня"}'
+curl -sS http://127.0.0.1:8787/rooms
+```
+
+Поле `password` в ответе всегда `null`: место для пароля есть, проверка не сделана.
 
 Тесты сервиса, без Docker:
 

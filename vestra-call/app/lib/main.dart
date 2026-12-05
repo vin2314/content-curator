@@ -7,18 +7,18 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SessionBridge.ensureHandler();
-  runApp(const VestraApp());
+  runApp(const TeamApp());
 }
 
-class VestraApp extends StatelessWidget {
-  const VestraApp({super.key});
+class TeamApp extends StatelessWidget {
+  const TeamApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Vestra Call',
+      title: 'Team',
       debugShowCheckedModeBanner: false,
-      theme: vestraTheme(),
+      theme: teamTheme(),
       home: const JoinPage(),
     );
   }

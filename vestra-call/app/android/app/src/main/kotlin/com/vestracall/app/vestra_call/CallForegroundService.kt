@@ -38,7 +38,7 @@ class CallForegroundService : Service() {
                 "Звонок",
                 NotificationManager.IMPORTANCE_LOW,
             )
-            channel.description = "Уведомление, пока идёт звонок Vestra Call"
+            channel.description = "Уведомление, пока идёт звонок Team"
             channel.setSound(null, null)
             manager.createNotificationChannel(channel)
         }
@@ -59,7 +59,7 @@ class CallForegroundService : Service() {
             Notification.Builder(this)
         }
         val notification = builder
-            .setContentTitle("Vestra Call")
+            .setContentTitle("Team")
             .setContentText("Звонок идёт. Нажмите, чтобы вернуться.")
             .setSmallIcon(R.drawable.ic_stat_call)
             .setOngoing(true)

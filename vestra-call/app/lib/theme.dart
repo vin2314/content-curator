@@ -1,72 +1,91 @@
 import 'package:material_ui/material_ui.dart';
 
-abstract final class VestraColors {
-  static const bg = Color(0xFF101418);
-  static const surface = Color(0xFF1C2329);
-  static const raised = Color(0xFF273037);
-  static const line = Color(0xFF3C4851);
-  static const ink = Color(0xFFE7EEF2);
-  static const muted = Color(0xFF93A1AB);
-  static const accent = Color(0xFFD7A15F);
-  static const accentInk = Color(0xFF1C1408);
-  static const danger = Color(0xFFE15D4A);
-  static const ok = Color(0xFF7DCEA0);
+abstract final class TeamColors {
+  static const bg = Color(0xFFFAFAF8);
+  static const sand = Color(0xFFF3EEE6);
+  static const surface = Color(0xFFFFFFFF);
+  static const line = Color(0xFFE3E2DD);
+  static const ink = Color(0xFF0A0A0A);
+  static const muted = Color(0xFF5C5B57);
+  static const navy = Color(0xFF050A28);
+  static const danger = Color(0xFFB3261E);
+  static const ok = Color(0xFF1F8F4E);
+
+  /// Buttons on the paper UI are ink, with paper-colored text.
+  static const accent = ink;
+  static const accentInk = bg;
+  static const raised = surface;
 }
 
-ThemeData vestraTheme() {
-  const scheme = ColorScheme.dark(
-    surface: VestraColors.bg,
-    primary: VestraColors.accent,
-    onPrimary: VestraColors.accentInk,
-    secondary: VestraColors.accent,
-    onSecondary: VestraColors.accentInk,
-    error: VestraColors.danger,
-    onSurface: VestraColors.ink,
+ThemeData teamTheme() {
+  const scheme = ColorScheme.light(
+    surface: TeamColors.bg,
+    primary: TeamColors.ink,
+    onPrimary: TeamColors.bg,
+    secondary: TeamColors.ink,
+    onSecondary: TeamColors.bg,
+    error: TeamColors.danger,
+    onSurface: TeamColors.ink,
   );
   final border = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(12),
-    borderSide: const BorderSide(color: VestraColors.line),
+    borderRadius: BorderRadius.circular(18),
+    borderSide: const BorderSide(color: TeamColors.line),
   );
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: Brightness.light,
     colorScheme: scheme,
-    scaffoldBackgroundColor: VestraColors.bg,
-    canvasColor: VestraColors.bg,
-    dividerColor: VestraColors.line,
+    scaffoldBackgroundColor: TeamColors.sand,
+    canvasColor: TeamColors.bg,
+    dividerColor: TeamColors.line,
+    fontFamily: 'Inter',
     textTheme: const TextTheme(
-      bodyMedium: TextStyle(color: VestraColors.ink, height: 1.35),
-      bodySmall: TextStyle(color: VestraColors.muted, height: 1.35),
+      bodyMedium: TextStyle(
+        color: TeamColors.ink,
+        height: 1.45,
+        fontFamily: 'Inter',
+      ),
+      bodySmall: TextStyle(
+        color: TeamColors.muted,
+        height: 1.45,
+        fontFamily: 'Inter',
+      ),
       titleLarge: TextStyle(
-        color: VestraColors.ink,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.3,
+        color: TeamColors.ink,
+        fontFamily: 'Bodoni Moda',
+        fontWeight: FontWeight.w500,
+        letterSpacing: 4,
+        height: 1.1,
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: VestraColors.surface,
-      labelStyle: const TextStyle(color: VestraColors.muted),
-      hintStyle: const TextStyle(color: VestraColors.muted),
+      fillColor: TeamColors.surface,
+      labelStyle: const TextStyle(color: TeamColors.muted, fontFamily: 'Inter'),
+      hintStyle: const TextStyle(color: TeamColors.muted, fontFamily: 'Inter'),
       border: border,
       enabledBorder: border,
       focusedBorder: border.copyWith(
-        borderSide: const BorderSide(color: VestraColors.accent, width: 1.4),
+        borderSide: const BorderSide(color: TeamColors.ink, width: 1.2),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: VestraColors.accent,
-        foregroundColor: VestraColors.accentInk,
-        minimumSize: const Size.fromHeight(48),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: TeamColors.ink,
+        foregroundColor: TeamColors.bg,
+        minimumSize: const Size.fromHeight(50),
+        textStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w500,
+          fontSize: 15,
+        ),
+        shape: const StadiumBorder(),
       ),
     ),
     snackBarTheme: const SnackBarThemeData(
-      backgroundColor: VestraColors.raised,
-      contentTextStyle: TextStyle(color: VestraColors.ink),
+      backgroundColor: TeamColors.ink,
+      contentTextStyle: TextStyle(color: TeamColors.bg, fontFamily: 'Inter'),
     ),
   );
 }

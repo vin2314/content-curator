@@ -15,7 +15,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
 
     <application
-        android:label="Vestra Call"
+        android:label="Team"
         android:name=".VestraApplication"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">

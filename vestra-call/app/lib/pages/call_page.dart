@@ -171,7 +171,7 @@ class _CallPageState extends State<CallPage> {
 
   Future<void> _copyInvite() async {
     final text =
-        'Vestra Call\nКомната: ${widget.settings.roomName}\nСервер: ${widget.settings.serverUrl}';
+        'Team\nКомната: ${widget.settings.roomName}\nСервер: ${widget.settings.serverUrl}';
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -223,7 +223,7 @@ class _CallPageState extends State<CallPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(color: VestraColors.accent),
+              CircularProgressIndicator(color: TeamColors.accent),
               SizedBox(height: 16),
               Text('Подключаемся…'),
             ],
@@ -272,12 +272,12 @@ class _CallPageState extends State<CallPage> {
             if (_reconnecting)
               const _Notice(
                 text: 'Связь прервалась, пробуем снова…',
-                color: VestraColors.accent,
+                color: TeamColors.accent,
               ),
             if (_error != null)
-              _Notice(text: _error!, color: VestraColors.danger),
+              _Notice(text: _error!, color: TeamColors.danger),
             if (_deviceWarning != null)
-              _Notice(text: _deviceWarning!, color: VestraColors.accent),
+              _Notice(text: _deviceWarning!, color: TeamColors.accent),
             Expanded(child: _stage(local, remotes)),
             _controls(local),
           ],
@@ -303,10 +303,7 @@ class _CallPageState extends State<CallPage> {
                   count <= 1
                       ? 'Отправьте код — так можно пригласить ещё людей'
                       : 'В комнате $count',
-                  style: const TextStyle(
-                    color: VestraColors.muted,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: TeamColors.muted, fontSize: 12),
                 ),
               ],
             ),
@@ -335,7 +332,7 @@ class _CallPageState extends State<CallPage> {
                 'Пока вы один. Код комнаты наверху — его можно отправить собеседнику.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: VestraColors.ink,
+                  color: TeamColors.ink,
                   shadows: [Shadow(color: Colors.black, blurRadius: 8)],
                 ),
               ),
@@ -357,7 +354,7 @@ class _CallPageState extends State<CallPage> {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: VestraColors.line),
+                border: Border.all(color: TeamColors.line),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(11),
@@ -393,7 +390,7 @@ class _CallPageState extends State<CallPage> {
 
   Widget _videoOrPlaceholder(Participant? participant, {required bool mirror}) {
     if (participant == null) {
-      return const ColoredBox(color: VestraColors.surface);
+      return const ColoredBox(color: TeamColors.surface);
     }
     final track = _cameraTrack(participant);
     final label = participant.name.isEmpty
@@ -404,7 +401,7 @@ class _CallPageState extends State<CallPage> {
       children: [
         if (track == null)
           ColoredBox(
-            color: VestraColors.surface,
+            color: TeamColors.surface,
             child: Center(
               child: Text(
                 _initials(label),
@@ -461,7 +458,7 @@ class _CallPageState extends State<CallPage> {
                     child: Icon(
                       Icons.mic_off,
                       size: 14,
-                      color: VestraColors.danger,
+                      color: TeamColors.danger,
                     ),
                   ),
                 ),
@@ -565,10 +562,10 @@ class _Control extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = danger
-        ? VestraColors.danger
+        ? TeamColors.danger
         : active
-        ? VestraColors.ink
-        : VestraColors.muted;
+        ? TeamColors.ink
+        : TeamColors.muted;
     return InkWell(
       onTap: onPressed,
       borderRadius: BorderRadius.circular(12),

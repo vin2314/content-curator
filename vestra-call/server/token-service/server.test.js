@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import { TokenVerifier } from 'livekit-server-sdk';
 
 import { createServer } from './server.js';
 
+process.env.ROOMS_FILE = path.join(os.tmpdir(), `team-rooms-${process.pid}.json`);
 process.env.LIVEKIT_API_KEY = 'devkey';
 process.env.LIVEKIT_API_SECRET = 'dev-only-secret-not-for-production-32';
 process.env.LIVEKIT_URL = 'ws://127.0.0.1:7880';
@@ -83,5 +86,29 @@ test('неизвестный путь возвращает 404', async () => {
   await withServer(async (base) => {
     const { status } = await request(base, '/nope');
     assert.equal(status, 404);
+  });
+});
+
+test('созданная комната видна в общем списке и не требует пароля', async () => {
+  await withServer(async (base) => {
+    const created = await request(base, '/rooms', {
+      method: 'POST',
+      body: { name: 'Кухня', password: 'не-сохранять' },
+    });
+    assert.equal(created.status, 200);
+    assert.equal(created.json.room.name, 'Кухня');
+    assert.equal(created.json.room.password, null);
+
+    const again = await request(base, '/rooms', {
+      method: 'POST',
+      body: { name: 'Кухня' },
+    });
+    assert.equal(again.json.room.createdAt, created.json.room.createdAt);
+
+    const list = await request(base, '/rooms');
+    assert.equal(list.status, 200);
+    assert.equal(list.json.rooms.length, 1);
+    assert.equal(list.json.rooms[0].name, 'Кухня');
+    assert.equal(list.json.rooms[0].password, null);
   });
 });
