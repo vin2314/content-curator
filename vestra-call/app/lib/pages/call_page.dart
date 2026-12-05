@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -501,7 +500,7 @@ class _CallPageState extends State<CallPage> {
               label: 'Пригласить',
               onPressed: _copyInvite,
             ),
-            if (Platform.isAndroid)
+            if (SessionBridge.isAndroid)
               _Control(
                 icon: Icons.picture_in_picture_alt_outlined,
                 label: 'Окно',

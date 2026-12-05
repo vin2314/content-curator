@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -20,6 +20,12 @@ class SessionBridge {
 
   static Stream<bool> get pipChanges => _pip.stream;
 
+  static bool get isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  static bool get isWindows =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
   static void ensureHandler() {
     if (_handlerReady) return;
     _handlerReady = true;
@@ -31,14 +37,14 @@ class SessionBridge {
   }
 
   static Future<CallPermissions> requestPermissions() async {
-    if (!Platform.isAndroid && !Platform.isWindows) {
+    if (!isAndroid && !isWindows) {
       return const CallPermissions(camera: true, microphone: true);
     }
     try {
       final statuses = await [
         Permission.camera,
         Permission.microphone,
-        if (Platform.isAndroid) Permission.notification,
+        if (isAndroid) Permission.notification,
       ].request();
       return CallPermissions(
         camera: _allowed(statuses[Permission.camera]),
@@ -73,7 +79,7 @@ class SessionBridge {
   }
 
   static Future<void> enterPip() async {
-    if (!Platform.isAndroid) return;
+    if (!isAndroid) return;
     try {
       await _channel.invokeMethod<void>('enterPip');
     } on MissingPluginException {

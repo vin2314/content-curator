@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -91,10 +90,6 @@ class TokenApi {
     } on TimeoutException {
       throw TokenException(
         'Сервер не ответил. Проверьте адрес и что он запущен.',
-      );
-    } on SocketException {
-      throw TokenException(
-        'Нет соединения с сервером. Проверьте адрес и порт.',
       );
     } on http.ClientException catch (error) {
       throw TokenException('Нет соединения с сервером. ${error.message}');
