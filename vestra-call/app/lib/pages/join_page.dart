@@ -250,19 +250,12 @@ class _JoinPageState extends State<JoinPage> {
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 88),
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.asset(
-                          'assets/team_mark.png',
-                          width: 36,
-                          height: 36,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Team',
-                        style: Theme.of(context).textTheme.titleLarge,
+                      Image.asset(
+                        'assets/team_mark.png',
+                        height: 148,
+                        fit: BoxFit.contain,
                       ),
                       const Spacer(),
                       IconButton(

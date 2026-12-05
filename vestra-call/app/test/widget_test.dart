@@ -9,7 +9,7 @@ void main() {
   testWidgets('экран входа показывает имя, комнату и кнопку', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const TeamApp());
-    expect(find.text('Team'), findsOneWidget);
+    expect(find.byType(Image), findsWidgets);
     expect(find.text('Your name'), findsOneWidget);
     expect(find.text('Rooms'), findsOneWidget);
     expect(find.byIcon(Icons.add), findsOneWidget);
