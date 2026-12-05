@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import test from 'node:test';
+
+import { TokenVerifier } from 'livekit-server-sdk';
+
+import { createServer } from './server.js';
+
+process.env.LIVEKIT_API_KEY = 'devkey';
+process.env.LIVEKIT_API_SECRET = 'dev-only-secret-not-for-production-32';
+process.env.LIVEKIT_URL = 'ws://127.0.0.1:7880';
+
+async function withServer(run) {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  try {
+    await run(`http://127.0.0.1:${port}`);
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+}
+
+async function request(base, path, { method = 'GET', body } = {}) {
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await response.text();
+  return { status: response.status, json: text ? JSON.parse(text) : null };
+}
+
+test('GET /health отвечает ok', async () => {
+  await withServer(async (base) => {
+    const { status, json } = await request(base, '/health');
+    assert.equal(status, 200);
+    assert.deepEqual(json, { ok: true });
+  });
+});
+
+test('POST /token выдаёт JWT, который принимает официальный TokenVerifier', async () => {
+  await withServer(async (base) => {
+    const { status, json } = await request(base, '/token', {
+      method: 'POST',
+      body: { room: 'Кухня', identity: 'user-1', name: 'Анна' },
+    });
+    assert.equal(status, 200);
+    assert.equal(json.url, 'ws://127.0.0.1:7880');
+    assert.equal(typeof json.token, 'string');
+
+    const claims = await new TokenVerifier(
+      process.env.LIVEKIT_API_KEY,
+      process.env.LIVEKIT_API_SECRET,
+    ).verify(json.token);
+
+    assert.equal(claims.sub, 'user-1');
+    assert.equal(claims.name, 'Анна');
+    assert.equal(claims.video.room, 'Кухня');
+    assert.equal(claims.video.roomJoin, true);
+    assert.equal(claims.video.canPublish, true);
+    assert.equal(claims.video.canSubscribe, true);
+    assert.equal(claims.video.canPublishData, false);
+    assert.deepEqual(claims.video.canPublishSources, ['camera', 'microphone']);
+  });
+});
+
+test('POST /token без room возвращает 400 и не содержит токен', async () => {
+  await withServer(async (base) => {
+    const { status, json } = await request(base, '/token', {
+      method: 'POST',
+      body: { identity: 'user-1' },
+    });
+    assert.equal(status, 400);
+    assert.equal(typeof json.error, 'string');
+    assert.equal(json.token, undefined);
+  });
+});
+
+test('неизвестный путь возвращает 404', async () => {
+  await withServer(async (base) => {
+    const { status } = await request(base, '/nope');
+    assert.equal(status, 404);
+  });
+});

@@ -1,0 +1,628 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:livekit_client/livekit_client.dart';
+
+import '../session_bridge.dart';
+import '../settings_store.dart';
+import '../theme.dart';
+import '../token_api.dart';
+
+class CallPage extends StatefulWidget {
+  const CallPage({super.key, required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  State<CallPage> createState() => _CallPageState();
+}
+
+class _CallPageState extends State<CallPage> {
+  final _tokens = TokenApi();
+  Room? _room;
+  EventsListener<RoomEvent>? _listener;
+  StreamSubscription<bool>? _pipSub;
+  var _connecting = true;
+  var _released = false;
+  var _inPip = false;
+  var _reconnecting = false;
+  var _controlsBusy = false;
+  String? _error;
+  String? _deviceWarning;
+
+  @override
+  void initState() {
+    super.initState();
+    SessionBridge.ensureHandler();
+    _pipSub = SessionBridge.pipChanges.listen((inPip) {
+      if (mounted && !_released) setState(() => _inPip = inPip);
+    });
+    unawaited(_connect());
+  }
+
+  Future<void> _connect() async {
+    final permissions = await SessionBridge.requestPermissions();
+    await SessionBridge.setInCall(
+      active: true,
+      camera: permissions.camera,
+      microphone: permissions.microphone,
+    );
+    if (_released) return;
+    try {
+      final credentials = await _tokens.fetch(
+        serverUrl: widget.settings.serverUrl,
+        room: widget.settings.roomName,
+        identity: widget.settings.identity,
+        name: widget.settings.displayName,
+      );
+      if (_released) return;
+      final room = Room(
+        roomOptions: const RoomOptions(adaptiveStream: true, dynacast: true),
+      );
+      final listener = room.createListener()
+        ..on<RoomDisconnectedEvent>((event) {
+          if (!mounted ||
+              _released ||
+              event.reason == DisconnectReason.clientInitiated) {
+            return;
+          }
+          setState(() => _error = _disconnectMessage(event.reason));
+        })
+        ..on<RoomReconnectingEvent>((_) => _markReconnecting(true))
+        ..on<RoomReconnectedEvent>((_) => _markReconnecting(false))
+        ..on<ParticipantConnectedEvent>((_) => _refresh())
+        ..on<ParticipantDisconnectedEvent>((_) => _refresh())
+        ..on<TrackPublishedEvent>((_) => _refresh())
+        ..on<LocalTrackPublishedEvent>((_) => _refresh())
+        ..on<LocalTrackUnpublishedEvent>((_) => _refresh())
+        ..on<TrackSubscribedEvent>((_) => _refresh())
+        ..on<TrackUnsubscribedEvent>((_) => _refresh())
+        ..on<TrackMutedEvent>((_) => _refresh())
+        ..on<TrackUnmutedEvent>((_) => _refresh());
+      _room = room;
+      _listener = listener;
+      await room.connect(credentials.url, credentials.token);
+      if (_released) {
+        await _dropRoom(room);
+        return;
+      }
+      if (permissions.microphone) {
+        try {
+          await room.localParticipant?.setMicrophoneEnabled(true);
+        } on Object {
+          _deviceWarning = 'Микрофон не включился. Звонок идёт без него.';
+        }
+      } else {
+        _deviceWarning = 'Нет доступа к микрофону.';
+      }
+      if (permissions.camera) {
+        try {
+          await room.localParticipant?.setCameraEnabled(true);
+        } on Object {
+          _deviceWarning = _deviceWarning == null
+              ? 'Камера не включилась. Собеседник вас не увидит.'
+              : 'Камера и микрофон недоступны.';
+        }
+      } else if (_deviceWarning == null) {
+        _deviceWarning = 'Нет доступа к камере.';
+      } else {
+        _deviceWarning = 'Нет доступа к камере и микрофону.';
+      }
+      if (!mounted || _released) return;
+      setState(() => _connecting = false);
+    } on TokenException catch (error) {
+      await _failConnect(error.message);
+    } on Object {
+      await _failConnect(
+        'Не удалось войти в комнату. Проверьте сервер и сеть.',
+      );
+    }
+  }
+
+  Future<void> _failConnect(String message) async {
+    final room = _room;
+    _room = null;
+    final listener = _listener;
+    _listener = null;
+    await listener?.dispose();
+    if (room != null) await _dropRoom(room);
+    await SessionBridge.setInCall(active: false);
+    if (!mounted || _released) return;
+    setState(() {
+      _connecting = false;
+      _error = message;
+    });
+  }
+
+  void _refresh() {
+    if (mounted && !_released) setState(() {});
+  }
+
+  void _markReconnecting(bool value) {
+    if (mounted && !_released) setState(() => _reconnecting = value);
+  }
+
+  Future<void> _toggleMicrophone() async {
+    final participant = _room?.localParticipant;
+    if (participant == null || _controlsBusy) return;
+    setState(() => _controlsBusy = true);
+    try {
+      await participant.setMicrophoneEnabled(
+        !participant.isMicrophoneEnabled(),
+      );
+    } on Object {
+      _deviceWarning = 'Не удалось переключить микрофон.';
+    }
+    if (mounted) setState(() => _controlsBusy = false);
+  }
+
+  Future<void> _toggleCamera() async {
+    final participant = _room?.localParticipant;
+    if (participant == null || _controlsBusy) return;
+    setState(() => _controlsBusy = true);
+    try {
+      await participant.setCameraEnabled(!participant.isCameraEnabled());
+    } on Object {
+      _deviceWarning = 'Не удалось переключить камеру.';
+    }
+    if (mounted) setState(() => _controlsBusy = false);
+  }
+
+  Future<void> _copyInvite() async {
+    final text =
+        'Vestra Call\nКомната: ${widget.settings.roomName}\nСервер: ${widget.settings.serverUrl}';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Код комнаты скопирован')));
+  }
+
+  Future<void> _leave() async {
+    await _release();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _release() async {
+    if (_released) return;
+    _released = true;
+    final room = _room;
+    _room = null;
+    final listener = _listener;
+    _listener = null;
+    await listener?.dispose();
+    if (room != null) await _dropRoom(room);
+    await SessionBridge.setInCall(active: false);
+  }
+
+  Future<void> _dropRoom(Room room) async {
+    try {
+      await room.disconnect();
+    } on Object {
+      // Комната уже могла закрыться.
+    }
+    try {
+      await room.dispose();
+    } on Object {
+      // Повторный dispose не должен мешать выходу.
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_pipSub?.cancel());
+    unawaited(_release());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_connecting) {
+      return const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(color: VestraColors.accent),
+              SizedBox(height: 16),
+              Text('Подключаемся…'),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_error != null && _room == null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(_error!, textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                FilledButton(onPressed: _leave, child: const Text('Назад')),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final room = _room;
+    final local = room?.localParticipant;
+    final remotes =
+        room?.remoteParticipants.values.toList() ?? const <RemoteParticipant>[];
+    if (_inPip) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: _videoOrPlaceholder(
+          remotes.isNotEmpty ? remotes.first : local,
+          mirror: remotes.isEmpty,
+        ),
+      );
+    }
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            _banner(remotes.length + (local == null ? 0 : 1)),
+            if (_reconnecting)
+              const _Notice(
+                text: 'Связь прервалась, пробуем снова…',
+                color: VestraColors.accent,
+              ),
+            if (_error != null)
+              _Notice(text: _error!, color: VestraColors.danger),
+            if (_deviceWarning != null)
+              _Notice(text: _deviceWarning!, color: VestraColors.accent),
+            Expanded(child: _stage(local, remotes)),
+            _controls(local),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _banner(int count) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Комната ${widget.settings.roomName}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  count <= 1
+                      ? 'Отправьте код — так можно пригласить ещё людей'
+                      : 'В комнате $count',
+                  style: const TextStyle(
+                    color: VestraColors.muted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Скопировать код',
+            onPressed: _copyInvite,
+            icon: const Icon(Icons.link),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stage(LocalParticipant? local, List<RemoteParticipant> remotes) {
+    if (remotes.isEmpty) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _videoOrPlaceholder(local, mirror: true),
+          const Align(
+            alignment: Alignment(0, 0.72),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                'Пока вы один. Код комнаты наверху — его можно отправить собеседнику.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: VestraColors.ink,
+                  shadows: [Shadow(color: Colors.black, blurRadius: 8)],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    if (remotes.length == 1) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _videoOrPlaceholder(remotes.first, mirror: false),
+          Positioned(
+            right: 12,
+            bottom: 12,
+            width: 112,
+            height: 156,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: VestraColors.line),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: _videoOrPlaceholder(local, mirror: true),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    final people = <Participant>[...remotes, ?local];
+    return GridView.builder(
+      padding: const EdgeInsets.all(8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 3 / 4,
+      ),
+      itemCount: people.length,
+      itemBuilder: (context, index) {
+        final person = people[index];
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: _videoOrPlaceholder(
+            person,
+            mirror: person is LocalParticipant,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _videoOrPlaceholder(Participant? participant, {required bool mirror}) {
+    if (participant == null) {
+      return const ColoredBox(color: VestraColors.surface);
+    }
+    final track = _cameraTrack(participant);
+    final label = participant.name.isEmpty
+        ? participant.identity
+        : participant.name;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (track == null)
+          ColoredBox(
+            color: VestraColors.surface,
+            child: Center(
+              child: Text(
+                _initials(label),
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          )
+        else
+          VideoTrackRenderer(
+            track,
+            key: ValueKey('${participant.sid}-camera'),
+            fit: VideoViewFit.cover,
+            mirrorMode: mirror
+                ? VideoViewMirrorMode.mirror
+                : VideoViewMirrorMode.off,
+          ),
+        Positioned(
+          left: 8,
+          right: 8,
+          bottom: 8,
+          child: Row(
+            children: [
+              Flexible(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xCC101418),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ),
+              ),
+              if (!participant.isMicrophoneEnabled()) ...[
+                const SizedBox(width: 6),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(0xCC101418),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.mic_off,
+                      size: 14,
+                      color: VestraColors.danger,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _controls(LocalParticipant? local) {
+    final micOn = local?.isMicrophoneEnabled() ?? false;
+    final cameraOn = local?.isCameraEnabled() ?? false;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _Control(
+              icon: micOn ? Icons.mic : Icons.mic_off,
+              label: micOn ? 'Микрофон' : 'Без звука',
+              onPressed: _controlsBusy ? null : _toggleMicrophone,
+              active: micOn,
+            ),
+            _Control(
+              icon: cameraOn ? Icons.videocam : Icons.videocam_off,
+              label: cameraOn ? 'Камера' : 'Камера выкл',
+              onPressed: _controlsBusy ? null : _toggleCamera,
+              active: cameraOn,
+            ),
+            _Control(
+              icon: Icons.group_add_outlined,
+              label: 'Пригласить',
+              onPressed: _copyInvite,
+            ),
+            if (Platform.isAndroid)
+              _Control(
+                icon: Icons.picture_in_picture_alt_outlined,
+                label: 'Окно',
+                onPressed: () => SessionBridge.enterPip(),
+              ),
+            _Control(
+              icon: Icons.call_end,
+              label: 'Завершить',
+              onPressed: _leave,
+              danger: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  VideoTrack? _cameraTrack(Participant participant) {
+    for (final publication in participant.videoTrackPublications) {
+      if (publication.source != TrackSource.camera || publication.muted) {
+        continue;
+      }
+      final track = publication.track;
+      if (track is VideoTrack) return track;
+    }
+    return null;
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: color.withValues(alpha: 0.16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Text(text, style: TextStyle(color: color, fontSize: 13)),
+    );
+  }
+}
+
+class _Control extends StatelessWidget {
+  const _Control({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.active = true,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool active;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = danger
+        ? VestraColors.danger
+        : active
+        ? VestraColors.ink
+        : VestraColors.muted;
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color),
+            const SizedBox(height: 4),
+            Text(label, style: TextStyle(color: color, fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _initials(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first.characters.first.toUpperCase();
+  return '${parts.first.characters.first}${parts.last.characters.first}'
+      .toUpperCase();
+}
+
+String _disconnectMessage(DisconnectReason? reason) {
+  return switch (reason) {
+    DisconnectReason.duplicateIdentity =>
+      'Подключение закрыто: этот участник уже в комнате.',
+    DisconnectReason.serverShutdown => 'Сервер LiveKit остановился.',
+    DisconnectReason.participantRemoved => 'Вас удалили из комнаты.',
+    DisconnectReason.roomDeleted ||
+    DisconnectReason.roomClosed => 'Комната закрыта.',
+    DisconnectReason.reconnectAttemptsExceeded ||
+    DisconnectReason.signalingConnectionFailure ||
+    DisconnectReason.signalClose ||
+    DisconnectReason.disconnected ||
+    DisconnectReason.mediaFailure ||
+    DisconnectReason.connectionTimeout => 'Связь с сервером прервалась.',
+    DisconnectReason.clientInitiated ||
+    DisconnectReason.joinFailure ||
+    DisconnectReason.stateMismatch ||
+    DisconnectReason.migration ||
+    DisconnectReason.userUnavailable ||
+    DisconnectReason.userRejected ||
+    DisconnectReason.sipTrunkFailure ||
+    DisconnectReason.agentError ||
+    DisconnectReason.unknown ||
+    null => 'Звонок завершён.',
+  };
+}
