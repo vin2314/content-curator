@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.vestracall.app.vestra_call"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

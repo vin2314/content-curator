@@ -10,7 +10,10 @@ class AppSettings {
     required this.identity,
   });
 
-  static const defaultServerUrl = 'http://127.0.0.1:8787';
+  static const defaultServerUrl = String.fromEnvironment(
+    'VESTRA_SERVER',
+    defaultValue: 'http://127.0.0.1:8787',
+  );
 
   final String displayName;
   final String roomName;
