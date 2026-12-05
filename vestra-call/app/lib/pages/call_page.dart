@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
@@ -87,7 +88,12 @@ class _CallPageState extends State<CallPage> {
         await _dropRoom(room);
         return;
       }
-      if (permissions.microphone) {
+      if (kIsWeb) {
+        // A page load is not a click, so the browser will not show the
+        // permission prompt here. The mic and camera buttons do that.
+        _deviceWarning =
+            'Нажмите микрофон и камеру — браузер спросит разрешение.';
+      } else if (permissions.microphone) {
         try {
           await room.localParticipant?.setMicrophoneEnabled(true);
         } on Object {
@@ -96,7 +102,7 @@ class _CallPageState extends State<CallPage> {
       } else {
         _deviceWarning = 'Нет доступа к микрофону.';
       }
-      if (permissions.camera) {
+      if (!kIsWeb && permissions.camera) {
         try {
           await room.localParticipant?.setCameraEnabled(true);
         } on Object {
@@ -104,9 +110,9 @@ class _CallPageState extends State<CallPage> {
               ? 'Камера не включилась. Собеседник вас не увидит.'
               : 'Камера и микрофон недоступны.';
         }
-      } else if (_deviceWarning == null) {
+      } else if (!kIsWeb && _deviceWarning == null) {
         _deviceWarning = 'Нет доступа к камере.';
-      } else {
+      } else if (!kIsWeb) {
         _deviceWarning = 'Нет доступа к камере и микрофону.';
       }
       if (!mounted || _released) return;
@@ -146,27 +152,49 @@ class _CallPageState extends State<CallPage> {
   Future<void> _toggleMicrophone() async {
     final participant = _room?.localParticipant;
     if (participant == null || _controlsBusy) return;
+    final enable = !participant.isMicrophoneEnabled();
     setState(() => _controlsBusy = true);
     try {
-      await participant.setMicrophoneEnabled(
-        !participant.isMicrophoneEnabled(),
-      );
+      if (enable) {
+        final allowed = await SessionBridge.promptForMicrophone();
+        if (!allowed) {
+          _deviceWarning =
+              'Микрофон не разрешён. Нажмите ещё раз и разрешите доступ.';
+          return;
+        }
+      }
+      await participant.setMicrophoneEnabled(enable);
+      if (enable) _deviceWarning = null;
     } on Object {
-      _deviceWarning = 'Не удалось переключить микрофон.';
+      _deviceWarning =
+          'Не удалось включить микрофон. Разрешите доступ в запросе браузера.';
+    } finally {
+      if (mounted) setState(() => _controlsBusy = false);
     }
-    if (mounted) setState(() => _controlsBusy = false);
   }
 
   Future<void> _toggleCamera() async {
     final participant = _room?.localParticipant;
     if (participant == null || _controlsBusy) return;
+    final enable = !participant.isCameraEnabled();
     setState(() => _controlsBusy = true);
     try {
-      await participant.setCameraEnabled(!participant.isCameraEnabled());
+      if (enable) {
+        final allowed = await SessionBridge.promptForCamera();
+        if (!allowed) {
+          _deviceWarning =
+              'Камера не разрешена. Нажмите ещё раз и разрешите доступ.';
+          return;
+        }
+      }
+      await participant.setCameraEnabled(enable);
+      if (enable) _deviceWarning = null;
     } on Object {
-      _deviceWarning = 'Не удалось переключить камеру.';
+      _deviceWarning =
+          'Не удалось включить камеру. Разрешите доступ в запросе браузера.';
+    } finally {
+      if (mounted) setState(() => _controlsBusy = false);
     }
-    if (mounted) setState(() => _controlsBusy = false);
   }
 
   Future<void> _copyInvite() async {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 class CallPermissions {
@@ -58,6 +59,44 @@ class SessionBridge {
   static bool _allowed(PermissionStatus? status) {
     return status == PermissionStatus.granted ||
         status == PermissionStatus.limited;
+  }
+
+  /// Must run from a button press. On the web this calls getUserMedia so the
+  /// browser shows its permission prompt. On Android, microphone maps to
+  /// RECORD_AUDIO and camera to CAMERA.
+  static Future<bool> promptForMicrophone() {
+    return _prompt(audio: true, video: false);
+  }
+
+  static Future<bool> promptForCamera() {
+    return _prompt(audio: false, video: true);
+  }
+
+  static Future<bool> _prompt({
+    required bool audio,
+    required bool video,
+  }) async {
+    if (kIsWeb) {
+      final stream = await navigator.mediaDevices.getUserMedia({
+        'audio': audio,
+        'video': video,
+      });
+      for (final track in stream.getTracks()) {
+        await track.stop();
+      }
+      await stream.dispose();
+      return true;
+    }
+    if (isAndroid || isWindows) {
+      final statuses = await [
+        if (audio) Permission.microphone,
+        if (video) Permission.camera,
+      ].request();
+      if (audio && !_allowed(statuses[Permission.microphone])) return false;
+      if (video && !_allowed(statuses[Permission.camera])) return false;
+      return true;
+    }
+    return true;
   }
 
   static Future<void> setInCall({
