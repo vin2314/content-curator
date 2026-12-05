@@ -9,6 +9,7 @@ import { TokenVerifier } from 'livekit-server-sdk';
 import { createServer } from './server.js';
 
 process.env.ROOMS_FILE = path.join(os.tmpdir(), `team-rooms-${process.pid}.json`);
+process.env.ROOM_DELETE_PASSWORD = 'test-delete';
 process.env.LIVEKIT_API_KEY = 'devkey';
 process.env.LIVEKIT_API_SECRET = 'dev-only-secret-not-for-production-32';
 process.env.LIVEKIT_URL = 'ws://127.0.0.1:7880';
@@ -66,7 +67,12 @@ test('POST /token выдаёт JWT, который принимает офици
     assert.equal(claims.video.canPublish, true);
     assert.equal(claims.video.canSubscribe, true);
     assert.equal(claims.video.canPublishData, false);
-    assert.deepEqual(claims.video.canPublishSources, ['camera', 'microphone']);
+    assert.deepEqual(claims.video.canPublishSources, [
+      'camera',
+      'microphone',
+      'screen_share',
+      'screen_share_audio',
+    ]);
   });
 });
 
@@ -110,5 +116,23 @@ test('созданная комната видна в общем списке и
     assert.equal(list.json.rooms.length, 1);
     assert.equal(list.json.rooms[0].name, 'Кухня');
     assert.equal(list.json.rooms[0].password, null);
+    assert.ok(Array.isArray(list.json.rooms[0].participants));
+
+    const denied = await request(base, '/rooms/delete', {
+      method: 'POST',
+      body: { name: 'Кухня', password: 'nope' },
+    });
+    assert.equal(denied.status, 403);
+    const still = await request(base, '/rooms');
+    assert.equal(still.json.rooms.length, 1);
+
+    const removed = await request(base, '/rooms/delete', {
+      method: 'POST',
+      body: { name: 'Кухня', password: 'test-delete' },
+    });
+    assert.equal(removed.status, 200);
+    assert.equal(removed.json.removed, true);
+    const after = await request(base, '/rooms');
+    assert.equal(after.json.rooms.length, 0);
   });
 });

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 
+import '../l10n.dart';
 import '../session_bridge.dart';
 import '../settings_store.dart';
 import '../theme.dart';
@@ -91,8 +92,7 @@ class _CallPageState extends State<CallPage> {
       if (kIsWeb) {
         // A page load is not a click, so the browser will not show the
         // permission prompt here. The mic and camera buttons do that.
-        _deviceWarning =
-            'Нажмите микрофон и камеру — браузер спросит разрешение.';
+        _deviceWarning = AppLang.instance.t('allowDevices');
       } else if (permissions.microphone) {
         try {
           await room.localParticipant?.setMicrophoneEnabled(true);
@@ -158,16 +158,14 @@ class _CallPageState extends State<CallPage> {
       if (enable) {
         final allowed = await SessionBridge.promptForMicrophone();
         if (!allowed) {
-          _deviceWarning =
-              'Микрофон не разрешён. Нажмите ещё раз и разрешите доступ.';
+          _deviceWarning = AppLang.instance.t('micDenied');
           return;
         }
       }
       await participant.setMicrophoneEnabled(enable);
       if (enable) _deviceWarning = null;
     } on Object {
-      _deviceWarning =
-          'Не удалось включить микрофон. Разрешите доступ в запросе браузера.';
+      _deviceWarning = AppLang.instance.t('micFailed');
     } finally {
       if (mounted) setState(() => _controlsBusy = false);
     }
@@ -182,16 +180,59 @@ class _CallPageState extends State<CallPage> {
       if (enable) {
         final allowed = await SessionBridge.promptForCamera();
         if (!allowed) {
-          _deviceWarning =
-              'Камера не разрешена. Нажмите ещё раз и разрешите доступ.';
+          _deviceWarning = AppLang.instance.t('cameraDenied');
           return;
         }
       }
       await participant.setCameraEnabled(enable);
       if (enable) _deviceWarning = null;
     } on Object {
-      _deviceWarning =
-          'Не удалось включить камеру. Разрешите доступ в запросе браузера.';
+      _deviceWarning = AppLang.instance.t('cameraFailed');
+    } finally {
+      if (mounted) setState(() => _controlsBusy = false);
+    }
+  }
+
+  Future<void> _toggleScreen() async {
+    final participant = _room?.localParticipant;
+    if (participant == null || _controlsBusy) return;
+    final webMobile =
+        kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    if (webMobile) {
+      setState(() => _deviceWarning = AppLang.instance.t('screenMobileWeb'));
+      return;
+    }
+    final enable = !participant.isScreenShareEnabled();
+    setState(() => _controlsBusy = true);
+    try {
+      await participant.setScreenShareEnabled(enable);
+      if (enable) _deviceWarning = null;
+    } on Object {
+      _deviceWarning = AppLang.instance.t('screenFailed');
+    } finally {
+      if (mounted) setState(() => _controlsBusy = false);
+    }
+  }
+
+  Future<void> _flipCamera() async {
+    final participant = _room?.localParticipant;
+    if (participant == null || _controlsBusy) return;
+    final publication = participant.getTrackPublicationBySource(
+      TrackSource.camera,
+    );
+    final track = publication?.track;
+    if (track is! LocalVideoTrack) return;
+    final options = track.currentOptions;
+    final position = options is CameraCaptureOptions
+        ? options.cameraPosition
+        : CameraPosition.front;
+    setState(() => _controlsBusy = true);
+    try {
+      await track.setCameraPosition(position.switched());
+    } on Object {
+      _deviceWarning = AppLang.instance.t('cameraFailed');
     } finally {
       if (mounted) setState(() => _controlsBusy = false);
     }
@@ -203,7 +244,7 @@ class _CallPageState extends State<CallPage> {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Код комнаты скопирован')));
+        .showSnackBar(SnackBar(content: Text(AppLang.instance.t('copied'))));
   }
 
   Future<void> _leave() async {
@@ -246,14 +287,14 @@ class _CallPageState extends State<CallPage> {
   @override
   Widget build(BuildContext context) {
     if (_connecting) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(color: TeamColors.accent),
-              SizedBox(height: 16),
-              Text('Подключаемся…'),
+              const CircularProgressIndicator(color: TeamColors.accent),
+              const SizedBox(height: 16),
+              Text(AppLang.instance.t('connecting')),
             ],
           ),
         ),
@@ -324,7 +365,7 @@ class _CallPageState extends State<CallPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Комната ${widget.settings.roomName}',
+                  '${AppLang.instance.t('room')} ${widget.settings.roomName}',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 Text(
@@ -347,19 +388,26 @@ class _CallPageState extends State<CallPage> {
   }
 
   Widget _stage(LocalParticipant? local, List<RemoteParticipant> remotes) {
+    for (final person in <Participant?>[local, ...remotes]) {
+      if (person == null) continue;
+      final shared = _screenFrom(person);
+      if (shared != null) {
+        return _videoOrPlaceholder(person, mirror: false, override: shared);
+      }
+    }
     if (remotes.isEmpty) {
       return Stack(
         fit: StackFit.expand,
         children: [
           _videoOrPlaceholder(local, mirror: true),
-          const Align(
-            alignment: Alignment(0, 0.72),
+          Align(
+            alignment: const Alignment(0, 0.72),
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Text(
-                'Пока вы один. Код комнаты наверху — его можно отправить собеседнику.',
+                AppLang.instance.t('alone'),
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: TeamColors.ink,
                   shadows: [Shadow(color: Colors.black, blurRadius: 8)],
                 ),
@@ -416,11 +464,28 @@ class _CallPageState extends State<CallPage> {
     );
   }
 
-  Widget _videoOrPlaceholder(Participant? participant, {required bool mirror}) {
+  VideoTrack? _screenFrom(Participant? participant) {
+    if (participant == null) return null;
+    for (final publication in participant.videoTrackPublications) {
+      if (publication.source != TrackSource.screenShareVideo ||
+          publication.muted) {
+        continue;
+      }
+      final track = publication.track;
+      if (track is VideoTrack) return track;
+    }
+    return null;
+  }
+
+  Widget _videoOrPlaceholder(
+    Participant? participant, {
+    required bool mirror,
+    VideoTrack? override,
+  }) {
     if (participant == null) {
       return const ColoredBox(color: TeamColors.surface);
     }
-    final track = _cameraTrack(participant);
+    final track = override ?? _cameraTrack(participant);
     final label = participant.name.isEmpty
         ? participant.identity
         : participant.name;
@@ -498,9 +563,20 @@ class _CallPageState extends State<CallPage> {
     );
   }
 
+  bool get _canFlipCamera {
+    if (kIsWeb) {
+      return defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS;
+    }
+    return defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+  }
+
   Widget _controls(LocalParticipant? local) {
+    final text = AppLang.instance.t;
     final micOn = local?.isMicrophoneEnabled() ?? false;
     final cameraOn = local?.isCameraEnabled() ?? false;
+    final sharing = local?.isScreenShareEnabled() ?? false;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       child: SingleChildScrollView(
@@ -510,30 +586,44 @@ class _CallPageState extends State<CallPage> {
           children: [
             _Control(
               icon: micOn ? Icons.mic : Icons.mic_off,
-              label: micOn ? 'Микрофон' : 'Без звука',
+              label: micOn ? text('micOn') : text('micOff'),
               onPressed: _controlsBusy ? null : _toggleMicrophone,
               active: micOn,
             ),
             _Control(
               icon: cameraOn ? Icons.videocam : Icons.videocam_off,
-              label: cameraOn ? 'Камера' : 'Камера выкл',
+              label: cameraOn ? text('cameraOn') : text('cameraOff'),
               onPressed: _controlsBusy ? null : _toggleCamera,
               active: cameraOn,
             ),
+            if (cameraOn && _canFlipCamera)
+              _Control(
+                icon: Icons.cameraswitch_outlined,
+                label: text('flip'),
+                onPressed: _controlsBusy ? null : _flipCamera,
+              ),
+            _Control(
+              icon: sharing
+                  ? Icons.stop_screen_share_outlined
+                  : Icons.screen_share_outlined,
+              label: sharing ? text('screenOn') : text('screenOff'),
+              onPressed: _controlsBusy ? null : _toggleScreen,
+              active: sharing,
+            ),
             _Control(
               icon: Icons.group_add_outlined,
-              label: 'Пригласить',
+              label: text('invite'),
               onPressed: _copyInvite,
             ),
             if (SessionBridge.isAndroid)
               _Control(
                 icon: Icons.picture_in_picture_alt_outlined,
-                label: 'Окно',
+                label: text('pip'),
                 onPressed: () => SessionBridge.enterPip(),
               ),
             _Control(
               icon: Icons.call_end,
-              label: 'Завершить',
+              label: text('leave'),
               onPressed: _leave,
               danger: true,
             ),

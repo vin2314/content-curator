@@ -2,9 +2,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { AccessToken, TrackSource } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 
-import { createRoom, listRooms } from './rooms.js';
+import { createRoom, deleteRoom, listRooms } from './rooms.js';
 
 const MAX_BODY_BYTES = 4096;
 const TOKEN_TTL_SECONDS = 6 * 60 * 60;
@@ -34,7 +34,34 @@ export async function handleRequest(req, res) {
 
   if (req.method === 'GET' && url.pathname === '/rooms') {
     const rooms = await listRooms();
-    sendJson(res, 200, { rooms });
+    const withPeople = await Promise.all(rooms.map(async (room) => ({
+      ...room,
+      participants: await participantsOf(room.name),
+    })));
+    sendJson(res, 200, { rooms: withPeople });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/rooms/delete') {
+    const body = await readJson(req);
+    const name = cleanText(body.name, 64);
+    if (!name) {
+      sendJson(res, 400, { error: 'Need a room name.' });
+      return;
+    }
+    if (!deletePasswordOk(body.password)) {
+      sendJson(res, 403, { error: 'Wrong password.' });
+      return;
+    }
+    const removed = await deleteRoom(name);
+    if (removed) {
+      try {
+        await roomService().deleteRoom(name);
+      } catch {
+        // The room list is already gone. LiveKit may not have had the room.
+      }
+    }
+    sendJson(res, 200, { ok: true, removed });
     return;
   }
 
@@ -90,9 +117,55 @@ export async function createJoinToken({ room, identity, name }) {
     canPublish: true,
     canSubscribe: true,
     canPublishData: false,
-    canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
+    canPublishSources: [
+      TrackSource.CAMERA,
+      TrackSource.MICROPHONE,
+      TrackSource.SCREEN_SHARE,
+      TrackSource.SCREEN_SHARE_AUDIO,
+    ],
   });
   return token.toJwt();
+}
+
+function deletePasswordOk(password) {
+  const expected = process.env.ROOM_DELETE_PASSWORD || '';
+  if (!expected || typeof password !== 'string') return false;
+  return password === expected;
+}
+
+function roomService() {
+  const apiKey = process.env.LIVEKIT_API_KEY || '';
+  const apiSecret = process.env.LIVEKIT_API_SECRET || '';
+  return new RoomServiceClient(liveKitHttp(), apiKey, apiSecret);
+}
+
+function liveKitHttp() {
+  if (process.env.LIVEKIT_HTTP_URL) return process.env.LIVEKIT_HTTP_URL;
+  const raw = process.env.LIVEKIT_URL || 'http://127.0.0.1:7880';
+  const url = new URL(raw);
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+  url.pathname = '';
+  url.search = '';
+  url.hash = '';
+  return url.origin;
+}
+
+async function participantsOf(name) {
+  if (!process.env.LIVEKIT_API_KEY || !process.env.LIVEKIT_API_SECRET) return [];
+  try {
+    const people = await Promise.race([
+      roomService().listParticipants(name),
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('participants timeout')), 1500);
+      }),
+    ]);
+    return people.map((person) => ({
+      identity: person.identity,
+      name: person.name || person.identity,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 function liveKitUrl() {

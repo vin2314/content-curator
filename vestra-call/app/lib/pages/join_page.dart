@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n.dart';
 import '../settings_store.dart';
 import '../theme.dart';
 import '../token_api.dart';
+import '../update_check.dart';
 import 'call_page.dart';
 import 'settings_page.dart';
 
@@ -19,7 +21,6 @@ class _JoinPageState extends State<JoinPage> {
   final _store = SettingsStore();
   final _api = TokenApi();
   final _name = TextEditingController();
-  final _room = TextEditingController();
   var _server = AppSettings.defaultServerUrl;
   var _identity = '';
   var _busy = false;
@@ -31,8 +32,12 @@ class _JoinPageState extends State<JoinPage> {
   @override
   void initState() {
     super.initState();
+    AppLang.instance.addListener(_onLang);
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _refreshRooms());
+  }
+
+  void _onLang() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -44,6 +49,7 @@ class _JoinPageState extends State<JoinPage> {
       _server = settings.serverUrl;
     });
     await _refreshRooms();
+    if (mounted) await offerAppUpdate(context);
   }
 
   Future<void> _refreshRooms() async {
@@ -63,9 +69,24 @@ class _JoinPageState extends State<JoinPage> {
   @override
   void dispose() {
     _poll?.cancel();
+    AppLang.instance.removeListener(_onLang);
     _name.dispose();
-    _room.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _poll ??= Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _refreshRooms(),
+    );
+  }
+
+  String? _nameProblem() {
+    final name = _name.text.trim();
+    if (name.isEmpty || name.length > 40) return AppLang.instance.t('needName');
+    return null;
   }
 
   Future<void> _openSettings() async {
@@ -74,7 +95,7 @@ class _JoinPageState extends State<JoinPage> {
         builder: (context) => SettingsPage(
           initial: AppSettings(
             displayName: _name.text.trim(),
-            roomName: _room.text.trim(),
+            roomName: '',
             serverUrl: _server,
             identity: _identity.isEmpty ? newIdentity() : _identity,
           ),
@@ -91,25 +112,16 @@ class _JoinPageState extends State<JoinPage> {
     await _refreshRooms();
   }
 
-  String? _nameProblem() {
-    final name = _name.text.trim();
-    if (name.isEmpty || name.length > 40) {
-      return 'Укажите имя, до 40 символов.';
-    }
-    return null;
-  }
-
   Future<void> _create() async {
     final problem = _nameProblem();
-    final title = _room.text.trim();
     if (problem != null) {
       setState(() => _error = problem);
       return;
     }
-    if (title.isEmpty || title.length > 64) {
-      setState(() => _error = 'Назовите комнату, до 64 символов.');
-      return;
-    }
+    final title = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(builder: (context) => const CreateRoomPage()),
+    );
+    if (!mounted || title == null || title.isEmpty) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -158,9 +170,75 @@ class _JoinPageState extends State<JoinPage> {
     }
   }
 
+  Future<void> _delete(ListedRoom room) async {
+    final text = AppLang.instance.t;
+    final password = TextEditingController();
+    final confirmed = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(text('deleteTitle')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(room.name),
+            const SizedBox(height: 8),
+            Text(
+              text('deleteHint'),
+              style: const TextStyle(color: TeamColors.muted),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: password,
+              obscureText: true,
+              decoration: InputDecoration(labelText: text('password')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(text('later')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, password.text),
+            child: Text(text('delete')),
+          ),
+        ],
+      ),
+    );
+    password.dispose();
+    if (confirmed == null || !mounted) return;
+    try {
+      await _api.deleteRoom(
+        serverUrl: _server,
+        name: room.name,
+        password: confirmed,
+      );
+      await _refreshRooms();
+    } on TokenException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error =
+            error.message.toLowerCase().contains('password') ||
+                error.message.contains('403')
+            ? text('wrongPassword')
+            : error.message;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final text = AppLang.instance.t;
     return Scaffold(
+      floatingActionButton: FloatingActionButton(
+        tooltip: text('createRoom'),
+        backgroundColor: TeamColors.ink,
+        foregroundColor: TeamColors.bg,
+        onPressed: _busy ? null : _create,
+        child: const Icon(Icons.add),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -169,7 +247,7 @@ class _JoinPageState extends State<JoinPage> {
               color: TeamColors.ink,
               onRefresh: _refreshRooms,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 88),
                 children: [
                   Row(
                     children: [
@@ -179,7 +257,6 @@ class _JoinPageState extends State<JoinPage> {
                           'assets/team_mark.png',
                           width: 36,
                           height: 36,
-                          filterQuality: FilterQuality.medium,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -189,83 +266,48 @@ class _JoinPageState extends State<JoinPage> {
                       ),
                       const Spacer(),
                       IconButton(
-                        tooltip: 'Настройки',
+                        tooltip: text('settings'),
                         onPressed: _busy ? null : _openSettings,
                         icon: const Icon(Icons.tune, color: TeamColors.ink),
                       ),
                     ],
                   ),
                   const SizedBox(height: 22),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: TeamColors.surface,
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: TeamColors.line),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text(
-                            'Ваше имя',
-                            style: TextStyle(
-                              color: TeamColors.muted,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextField(
-                            controller: _name,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(
-                              hintText: 'Как вас видят в звонке',
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'Новая комната',
-                            style: TextStyle(
-                              color: TeamColors.muted,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextField(
-                            controller: _room,
-                            textCapitalization: TextCapitalization.sentences,
-                            decoration: const InputDecoration(
-                              hintText: 'Название, которое увидят все',
-                            ),
-                            onSubmitted: (_) {
-                              if (!_busy) _create();
-                            },
-                          ),
-                          if (_error != null) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              _error!,
-                              style: const TextStyle(color: TeamColors.danger),
-                            ),
-                          ],
-                          const SizedBox(height: 18),
-                          FilledButton(
-                            onPressed: _busy ? null : _create,
-                            child: Text(_busy ? 'Открываем…' : 'Создать'),
-                          ),
-                        ],
-                      ),
+                  Text(
+                    text('yourName'),
+                    style: const TextStyle(
+                      color: TeamColors.muted,
+                      fontSize: 13,
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _name,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(hintText: text('nameHint')),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _error!,
+                      style: const TextStyle(color: TeamColors.danger),
+                    ),
+                  ],
                   const SizedBox(height: 26),
-                  const Text(
-                    'Комнаты',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                  Text(
+                    text('rooms'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                    ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Их видно всем, кто смотрит этот сервер. Пароля нет.',
-                    style: TextStyle(color: TeamColors.muted, fontSize: 13),
+                  Text(
+                    text('roomsHint'),
+                    style: const TextStyle(
+                      color: TeamColors.muted,
+                      fontSize: 13,
+                    ),
                   ),
                   if (_listNote != null) ...[
                     const SizedBox(height: 10),
@@ -279,9 +321,9 @@ class _JoinPageState extends State<JoinPage> {
                   ],
                   const SizedBox(height: 12),
                   if (_rooms.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Text('Пока никто не создал комнату.'),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(text('noRooms')),
                     )
                   else
                     for (final room in _rooms)
@@ -297,25 +339,43 @@ class _JoinPageState extends State<JoinPage> {
                             borderRadius: BorderRadius.circular(22),
                             onTap: _busy ? null : () => _enter(room.name),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
-                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
                               child: Row(
                                 children: [
                                   Expanded(
-                                    child: Text(
-                                      room.name,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 16,
-                                      ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          room.name,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          room.participants.isEmpty
+                                              ? text('nobody')
+                                              : room.participants.join(', '),
+                                          style: const TextStyle(
+                                            color: TeamColors.muted,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  const Icon(
-                                    Icons.arrow_forward,
-                                    size: 18,
-                                    color: TeamColors.muted,
+                                  IconButton(
+                                    tooltip: text('delete'),
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _delete(room),
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      color: TeamColors.muted,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -327,6 +387,61 @@ class _JoinPageState extends State<JoinPage> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class CreateRoomPage extends StatefulWidget {
+  const CreateRoomPage({super.key});
+
+  @override
+  State<CreateRoomPage> createState() => _CreateRoomPageState();
+}
+
+class _CreateRoomPageState extends State<CreateRoomPage> {
+  final _room = TextEditingController();
+
+  @override
+  void dispose() {
+    _room.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final title = _room.text.trim();
+    if (title.isEmpty || title.length > 64) return;
+    Navigator.of(context).pop(title);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppLang.instance.t;
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: TeamColors.bg,
+        foregroundColor: TeamColors.ink,
+        elevation: 0,
+        title: Text(text('createRoom')),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            TextField(
+              controller: _room,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: text('roomName'),
+                hintText: text('roomHint'),
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 18),
+            FilledButton(onPressed: _submit, child: Text(text('create'))),
+          ],
         ),
       ),
     );

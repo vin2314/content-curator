@@ -28,6 +28,7 @@ services:
     environment:
       TOKEN_PORT: "${TOKEN_PORT:-8787}"
       ROOMS_FILE: /data/rooms.json
+      LIVEKIT_HTTP_URL: http://livekit:7880
     volumes:
       - vestra-call-rooms:/data
     ports:

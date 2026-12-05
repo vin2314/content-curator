@@ -23,6 +23,16 @@ export function listRooms() {
   });
 }
 
+export function deleteRoom(name) {
+  return enqueue(async () => {
+    const rooms = await readRooms();
+    const next = rooms.filter((room) => room.name !== name);
+    if (next.length === rooms.length) return false;
+    await writeRooms(next);
+    return true;
+  });
+}
+
 export function createRoom(name) {
   return enqueue(async () => {
     const rooms = await readRooms();

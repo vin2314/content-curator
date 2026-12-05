@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n.dart';
 import '../settings_store.dart';
 import '../theme.dart';
 
@@ -14,7 +15,6 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController _name;
-  late final TextEditingController _room;
   late final TextEditingController _server;
   var _saving = false;
 
@@ -22,14 +22,18 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.initial.displayName);
-    _room = TextEditingController(text: widget.initial.roomName);
     _server = TextEditingController(text: widget.initial.serverUrl);
+    AppLang.instance.addListener(_onLang);
+  }
+
+  void _onLang() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    AppLang.instance.removeListener(_onLang);
     _name.dispose();
-    _room.dispose();
     _server.dispose();
     super.dispose();
   }
@@ -38,7 +42,7 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _saving = true);
     final settings = widget.initial.copyWith(
       displayName: _name.text.trim(),
-      roomName: _room.text.trim(),
+      roomName: widget.initial.roomName,
       serverUrl: _server.text.trim().isEmpty
           ? AppSettings.defaultServerUrl
           : _server.text.trim(),
@@ -55,7 +59,7 @@ class _SettingsPageState extends State<SettingsPage> {
         backgroundColor: TeamColors.bg,
         foregroundColor: TeamColors.ink,
         elevation: 0,
-        title: const Text('Настройки'),
+        title: Text(AppLang.instance.t('settings')),
       ),
       body: SafeArea(
         child: Center(
@@ -64,37 +68,45 @@ class _SettingsPageState extends State<SettingsPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
               children: [
-                const Text(
-                  'Адрес сервера — это HTTP-сервис токенов, не порт LiveKit. Приложение само получит адрес видеосервера в ответе на /token.',
-                  style: TextStyle(color: TeamColors.muted),
+                Text(
+                  AppLang.instance.t('language'),
+                  style: const TextStyle(color: TeamColors.muted),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Для звонка с телефона укажите LAN-адрес компьютера, например http://192.168.1.10:8787. 127.0.0.1 на телефоне — это сам телефон.',
-                  style: TextStyle(color: TeamColors.muted),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'en', label: Text('English')),
+                    ButtonSegment(value: 'ru', label: Text('Русский')),
+                  ],
+                  selected: {AppLang.instance.code},
+                  onSelectionChanged: (value) =>
+                      AppLang.instance.setCode(value.first),
                 ),
                 const SizedBox(height: 22),
                 TextField(
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Ваше имя'),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _room,
-                  decoration: const InputDecoration(labelText: 'Комната'),
+                  decoration: InputDecoration(
+                    labelText: AppLang.instance.t('yourName'),
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: _server,
                   keyboardType: TextInputType.url,
                   autocorrect: false,
-                  decoration: const InputDecoration(labelText: 'Адрес сервера'),
+                  decoration: InputDecoration(
+                    labelText: AppLang.instance.t('server'),
+                  ),
                 ),
                 const SizedBox(height: 22),
                 FilledButton(
                   onPressed: _saving ? null : _save,
-                  child: Text(_saving ? 'Сохраняем…' : 'Сохранить'),
+                  child: Text(
+                    _saving
+                        ? AppLang.instance.t('saving')
+                        : AppLang.instance.t('save'),
+                  ),
                 ),
               ],
             ),

@@ -57,11 +57,13 @@ class ListedRoom {
   const ListedRoom({
     required this.name,
     required this.createdAt,
+    required this.participants,
     this.password,
   });
 
   final String name;
   final String createdAt;
+  final List<String> participants;
 
   /// Reserved for a later slice. The server always sends null, and joining
   /// does not ask for it.
@@ -70,12 +72,25 @@ class ListedRoom {
   factory ListedRoom.fromJson(Map<String, dynamic> json) {
     final name = json['name'];
     if (name is! String || name.isEmpty) {
-      throw TokenException('Сервер вернул комнату без названия.');
+      throw TokenException('The server returned a room without a name.');
     }
     final createdAt = json['createdAt'];
+    final rawPeople = json['participants'];
+    final participants = <String>[];
+    if (rawPeople is List) {
+      for (final person in rawPeople) {
+        if (person is Map) {
+          final label = person['name'] ?? person['identity'];
+          if (label is String && label.isNotEmpty) participants.add(label);
+        } else if (person is String && person.isNotEmpty) {
+          participants.add(person);
+        }
+      }
+    }
     return ListedRoom(
       name: name,
       createdAt: createdAt is String ? createdAt : '',
+      participants: participants,
       password: json['password'] is String ? json['password'] as String : null,
     );
   }
@@ -101,6 +116,17 @@ class TokenApi {
             room.map((key, value) => MapEntry('$key', value)),
           ),
     ];
+  }
+
+  Future<void> deleteRoom({
+    required String serverUrl,
+    required String name,
+    required String password,
+  }) async {
+    await _send(
+      apiUri(serverUrl, 'rooms/delete'),
+      body: {'name': name, 'password': password},
+    );
   }
 
   Future<ListedRoom> createRoom({
