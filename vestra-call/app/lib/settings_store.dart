@@ -47,12 +47,28 @@ class SettingsStore {
       identity = newIdentity();
       await prefs.setString(_identityKey, identity);
     }
+    final serverUrl = _serverUrl(prefs.getString(_serverKey));
+    if (serverUrl != prefs.getString(_serverKey)) {
+      await prefs.setString(_serverKey, serverUrl);
+    }
     return AppSettings(
       displayName: prefs.getString(_nameKey) ?? '',
       roomName: prefs.getString(_roomKey) ?? '',
-      serverUrl: prefs.getString(_serverKey) ?? AppSettings.defaultServerUrl,
+      serverUrl: serverUrl,
       identity: identity,
     );
+  }
+
+  static const _blockedServer = 'http://45.86.64.204:8787';
+
+  static String _serverUrl(String? saved) {
+    if (saved == null ||
+        saved.isEmpty ||
+        saved == _blockedServer ||
+        saved.startsWith('$_blockedServer/')) {
+      return AppSettings.defaultServerUrl;
+    }
+    return saved;
   }
 
   Future<void> save(AppSettings settings) async {
