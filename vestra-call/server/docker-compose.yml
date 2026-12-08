@@ -1,0 +1,41 @@
+# Локальный LiveKit и сервис токенов Vestra Call.
+# Перед запуском: cp .env.example .env
+# Секрет из .env.example — только для разработки. Не публикуйте порт 8787 в интернет:
+# ручка /token без аутентификации выдаёт право войти в любую комнату.
+
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: ["--config", "/etc/livekit.yaml"]
+    env_file:
+      - .env
+    environment:
+      # Формат LiveKit строго "key: secret", пробел после двоеточия обязателен.
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    restart: unless-stopped
+
+  token:
+    build: ./token-service
+    user: "0:0"
+    env_file:
+      - .env
+    environment:
+      TOKEN_PORT: "${TOKEN_PORT:-8787}"
+      ROOMS_FILE: /data/rooms.json
+      LIVEKIT_HTTP_URL: http://livekit:7880
+    volumes:
+      - vestra-call-rooms:/data
+    ports:
+      - "${TOKEN_PORT:-8787}:${TOKEN_PORT:-8787}"
+    depends_on:
+      - livekit
+    restart: unless-stopped
+
+volumes:
+  vestra-call-rooms:

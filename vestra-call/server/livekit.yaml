@@ -1,0 +1,19 @@
+# Одноузловой LiveKit для Vestra Call.
+# Ключи API сюда не пишутся: их подставляет переменная LIVEKIT_KEYS из .env.
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: false
+  # Раскомментируйте и укажите LAN-адрес компьютера, где запущен Docker.
+  # Иначе телефон увидит внутренний IP контейнера и медиа (картинка и звук)
+  # не дойдут, хотя сигналинг по порту 7880 может открыться.
+  # node_ip: 192.168.1.10
+
+room:
+  auto_create: true
+  empty_timeout: 300
+
+logging:
+  level: info

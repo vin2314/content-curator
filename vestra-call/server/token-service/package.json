@@ -1,0 +1,15 @@
+{
+  "name": "vestra-call-token",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "livekit-server-sdk": "2.20.1"
+  }
+}
