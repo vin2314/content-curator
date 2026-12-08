@@ -16,7 +16,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onUserLeaveHint() {
         val app = application as VestraApplication
-        if (app.inCall && !isInPictureInPictureMode) {
+        // The screen-capture consent dialog also looks like leaving the app.
+        // Entering picture-in-picture then aborts the projection and kills us.
+        if (app.inCall && !app.suppressPip && !isInPictureInPictureMode) {
             enterCallPip()
         }
         super.onUserLeaveHint()

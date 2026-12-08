@@ -116,7 +116,7 @@ export async function createJoinToken({ room, identity, name }) {
     room,
     canPublish: true,
     canSubscribe: true,
-    canPublishData: false,
+    canPublishData: true,
     canPublishSources: [
       TrackSource.CAMERA,
       TrackSource.MICROPHONE,

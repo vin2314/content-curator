@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 
+import '../call_chat.dart';
 import '../l10n.dart';
 import '../session_bridge.dart';
 import '../settings_store.dart';
@@ -30,8 +31,11 @@ class _CallPageState extends State<CallPage> {
   var _inPip = false;
   var _reconnecting = false;
   var _controlsBusy = false;
+  var _chatOpen = false;
   String? _error;
   String? _deviceWarning;
+  final _chatInput = TextEditingController();
+  final _lines = <CallChatLine>[];
 
   @override
   void initState() {
@@ -81,7 +85,8 @@ class _CallPageState extends State<CallPage> {
         ..on<TrackSubscribedEvent>((_) => _refresh())
         ..on<TrackUnsubscribedEvent>((_) => _refresh())
         ..on<TrackMutedEvent>((_) => _refresh())
-        ..on<TrackUnmutedEvent>((_) => _refresh());
+        ..on<TrackUnmutedEvent>((_) => _refresh())
+        ..on<DataReceivedEvent>(_onChat);
       _room = room;
       _listener = listener;
       await room.connect(credentials.url, credentials.token);
@@ -104,7 +109,10 @@ class _CallPageState extends State<CallPage> {
       }
       if (!kIsWeb && permissions.camera) {
         try {
-          await room.localParticipant?.setCameraEnabled(true);
+          await room.localParticipant?.setCameraEnabled(
+            true,
+            cameraCaptureOptions: _cameraOptions(),
+          );
         } on Object {
           _deviceWarning = _deviceWarning == null
               ? 'Камера не включилась. Собеседник вас не увидит.'
@@ -184,7 +192,10 @@ class _CallPageState extends State<CallPage> {
           return;
         }
       }
-      await participant.setCameraEnabled(enable);
+      await participant.setCameraEnabled(
+        enable,
+        cameraCaptureOptions: _cameraOptions(),
+      );
       if (enable) _deviceWarning = null;
     } on Object {
       _deviceWarning = AppLang.instance.t('cameraFailed');
@@ -207,13 +218,78 @@ class _CallPageState extends State<CallPage> {
     final enable = !participant.isScreenShareEnabled();
     setState(() => _controlsBusy = true);
     try {
+      if (enable && SessionBridge.isAndroid) {
+        final problem = await SessionBridge.beginAndroidScreenShare();
+        if (problem != null) {
+          _deviceWarning = AppLang.instance.t(problem);
+          return;
+        }
+      }
       await participant.setScreenShareEnabled(enable);
+      if (!enable) await SessionBridge.endAndroidScreenShare();
       if (enable) _deviceWarning = null;
     } on Object {
+      await SessionBridge.endAndroidScreenShare();
       _deviceWarning = AppLang.instance.t('screenFailed');
     } finally {
       if (mounted) setState(() => _controlsBusy = false);
     }
+  }
+
+  void _onChat(DataReceivedEvent event) {
+    if (event.topic != ChatCodec.topic || _released) return;
+    final text = ChatCodec.decode(event.data);
+    if (text == null) return;
+    final localId = _room?.localParticipant?.identity;
+    if (localId != null &&
+        localId.isNotEmpty &&
+        event.participantIdentity == localId) {
+      return;
+    }
+    final person = event.participant;
+    final named = person?.name ?? '';
+    final name = named.isNotEmpty
+        ? named
+        : (event.participantIdentity.isEmpty
+              ? '…'
+              : event.participantIdentity);
+    _addLine(CallChatLine(name: name, text: text, mine: false));
+  }
+
+  Future<void> _sendChat() async {
+    final encoded = ChatCodec.encode(_chatInput.text);
+    if (encoded == null || _released) return;
+    final text = ChatCodec.decode(encoded);
+    final participant = _room?.localParticipant;
+    if (text == null || participant == null) return;
+    try {
+      await participant.publishData(
+        encoded,
+        reliable: true,
+        topic: ChatCodec.topic,
+      );
+    } on Object {
+      if (mounted && !_released) {
+        setState(() => _deviceWarning = AppLang.instance.t('chatFailed'));
+      }
+      return;
+    }
+    if (!mounted || _released) return;
+    _chatInput.clear();
+    final name = participant.name.isEmpty
+        ? participant.identity
+        : participant.name;
+    _addLine(CallChatLine(name: name, text: text, mine: true));
+  }
+
+  void _addLine(CallChatLine line) {
+    if (!mounted || _released) return;
+    setState(() {
+      _lines.add(line);
+      if (_lines.length > 200) {
+        _lines.removeRange(0, _lines.length - 200);
+      }
+    });
   }
 
   Future<void> _flipCamera() async {
@@ -261,6 +337,7 @@ class _CallPageState extends State<CallPage> {
     _listener = null;
     await listener?.dispose();
     if (room != null) await _dropRoom(room);
+    await SessionBridge.endAndroidScreenShare();
     await SessionBridge.setInCall(active: false);
   }
 
@@ -279,6 +356,7 @@ class _CallPageState extends State<CallPage> {
 
   @override
   void dispose() {
+    _chatInput.dispose();
     unawaited(_pipSub?.cancel());
     unawaited(_release());
     super.dispose();
@@ -349,6 +427,15 @@ class _CallPageState extends State<CallPage> {
               _Notice(text: _deviceWarning!, color: TeamColors.accent),
             Expanded(child: _stage(local, remotes)),
             _controls(local),
+            if (_chatOpen)
+              CallChatPanel(
+                lines: _lines,
+                controller: _chatInput,
+                onSend: _sendChat,
+                hint: AppLang.instance.t('chatHint'),
+                empty: AppLang.instance.t('chatEmpty'),
+                sendLabel: AppLang.instance.t('chatSend'),
+              ),
           ],
         ),
       ),
@@ -506,13 +593,16 @@ class _CallPageState extends State<CallPage> {
             ),
           )
         else
-          VideoTrackRenderer(
-            track,
-            key: ValueKey('${participant.sid}-camera'),
-            fit: VideoViewFit.cover,
-            mirrorMode: mirror
-                ? VideoViewMirrorMode.mirror
-                : VideoViewMirrorMode.off,
+          ColoredBox(
+            color: Colors.black,
+            child: VideoTrackRenderer(
+              track,
+              key: ObjectKey(track),
+              fit: VideoViewFit.contain,
+              mirrorMode: mirror
+                  ? VideoViewMirrorMode.mirror
+                  : VideoViewMirrorMode.off,
+            ),
           ),
         Positioned(
           left: 8,
@@ -611,6 +701,12 @@ class _CallPageState extends State<CallPage> {
               active: sharing,
             ),
             _Control(
+              icon: Icons.chat_bubble_outline,
+              label: text('chat'),
+              onPressed: () => setState(() => _chatOpen = !_chatOpen),
+              active: _chatOpen,
+            ),
+            _Control(
               icon: Icons.group_add_outlined,
               label: text('invite'),
               onPressed: _copyInvite,
@@ -631,6 +727,19 @@ class _CallPageState extends State<CallPage> {
         ),
       ),
     );
+  }
+
+  CameraCaptureOptions _cameraOptions() {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      // Portrait, so a phone camera is not center-cropped to 16:9.
+      return const CameraCaptureOptions(
+        params: VideoParameters(
+          dimensions: VideoDimensions(720, 1280),
+          encoding: VideoEncoding(maxBitrate: 1700000, maxFramerate: 30),
+        ),
+      );
+    }
+    return const CameraCaptureOptions();
   }
 
   VideoTrack? _cameraTrack(Participant participant) {

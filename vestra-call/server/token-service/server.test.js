@@ -66,7 +66,7 @@ test('POST /token выдаёт JWT, который принимает офици
     assert.equal(claims.video.roomJoin, true);
     assert.equal(claims.video.canPublish, true);
     assert.equal(claims.video.canSubscribe, true);
-    assert.equal(claims.video.canPublishData, false);
+    assert.equal(claims.video.canPublishData, true);
     assert.deepEqual(claims.video.canPublishSources, [
       'camera',
       'microphone',

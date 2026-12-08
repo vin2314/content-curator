@@ -19,6 +19,10 @@ class VestraApplication : Application(), Application.ActivityLifecycleCallbacks 
     var inCall: Boolean = false
         private set
 
+    /** Skip automatic picture-in-picture while the capture consent is up. */
+    var suppressPip: Boolean = false
+        private set
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(this)
@@ -43,6 +47,16 @@ class VestraApplication : Application(), Application.ActivityLifecycleCallbacks 
                         result.success(activity.enterCallPip())
                     }
                 }
+                "setSuppressPip" -> {
+                    suppressPip = call.arguments == true
+                    result.success(null)
+                }
+                "startScreenShare" -> startScreenShare(result)
+                "stopScreenShare" -> {
+                    stopService(Intent(this, ScreenShareService::class.java))
+                    suppressPip = false
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -61,6 +75,27 @@ class VestraApplication : Application(), Application.ActivityLifecycleCallbacks 
             }
         } else {
             stopService(intent)
+            stopService(Intent(this, ScreenShareService::class.java))
+            suppressPip = false
+        }
+    }
+
+    private fun startScreenShare(result: MethodChannel.Result) {
+        if (ScreenShareService.running) {
+            result.success(true)
+            return
+        }
+        ScreenShareService.deliver = { ok -> result.success(ok) }
+        val intent = Intent(this, ScreenShareService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+        } catch (error: Exception) {
+            ScreenShareService.deliver = null
+            result.success(false)
         }
     }
 

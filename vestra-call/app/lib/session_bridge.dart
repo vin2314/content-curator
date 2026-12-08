@@ -117,6 +117,51 @@ class SessionBridge {
     }
   }
 
+  /// Android screen share: ask for media projection, then start the
+  /// projection foreground service. Returns a localization key on failure.
+  static Future<String?> beginAndroidScreenShare() async {
+    if (!isAndroid) return null;
+    await _setSuppressPip(true);
+    try {
+      final granted = await Helper.requestCapturePermission();
+      if (!granted) {
+        await _setSuppressPip(false);
+        return 'screenDenied';
+      }
+      final started = await _channel.invokeMethod<bool>('startScreenShare');
+      if (started != true) {
+        await _setSuppressPip(false);
+        return 'screenFailed';
+      }
+      return null;
+    } on Object {
+      await _setSuppressPip(false);
+      return 'screenFailed';
+    }
+  }
+
+  static Future<void> endAndroidScreenShare() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('stopScreenShare');
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+  }
+
+  static Future<void> _setSuppressPip(bool suppress) async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('setSuppressPip', suppress);
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+  }
+
   static Future<void> enterPip() async {
     if (!isAndroid) return;
     try {
